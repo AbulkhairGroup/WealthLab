@@ -570,9 +570,29 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     // ---------------------------------------------------------------- rates
 
     fun saveRate(rate: ExchangeRate) = launch(Dispatchers.IO) {
-        if (rate.id == NO_ID) store.insertExchangeRate(rate) else store.updateExchangeRate(rate)
+        val row = if (rate.updatedAt > 0L) rate else rate.copy(updatedAt = System.currentTimeMillis())
+        if (row.id == NO_ID) store.insertExchangeRate(row) else store.updateExchangeRate(row)
         reload()
     }
+
+    fun rates(): List<ExchangeRate> = store.exchangeRates(_state.value.prefs.activeProfileId)
+
+    fun deleteRate(id: Id) = launch(Dispatchers.IO) { store.deleteExchangeRate(id); reload() }
+
+    // ---------------------------------------------------------------- tags, aliases, notes
+
+    fun tags(): List<Tag> = store.tags(_state.value.prefs.activeProfileId)
+
+    fun aliases(): List<AliasRule> = store.aliases(_state.value.prefs.activeProfileId)
+
+    fun saveTag(t: Tag) = launch(Dispatchers.IO) {
+        if (t.id == NO_ID) store.insertTag(t) else store.updateTag(t)
+        reload()
+    }
+
+    fun deleteTag(id: Id) = launch(Dispatchers.IO) { store.deleteTag(id); reload() }
+
+    fun deleteAlias(id: Id) = launch(Dispatchers.IO) { store.deleteAlias(id); reload() }
 
     // ---------------------------------------------------------------- assistant + quick entry
 

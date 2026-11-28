@@ -121,6 +121,9 @@ fun SettingsScreen(vm: AppViewModel, state: AppViewModel.UiState, nav: NavHostCo
         BackRow(s("nav_more")) { nav.popBackStack() }
         Text(s("settings"), style = MaterialTheme.typography.headlineSmall)
 
+        // M20 — Settings is the control centre: every section opens the SAME manage screen the module
+        // uses, so there is one implementation of each CRUD flow and one place where a delete shows
+        // its linked impact.
         WlCard {
             Text(s("mode_title"), style = MaterialTheme.typography.titleSmall)
             Spacer(Modifier.height(4.dp))
@@ -132,8 +135,29 @@ fun SettingsScreen(vm: AppViewModel, state: AppViewModel.UiState, nav: NavHostCo
             )
         }
 
+        SettingsSection("settings_people", listOf(
+            Triple("spaces", "people_and_spaces", "people_and_spaces_sub"),
+            Triple("accounts", "accounts", "accounts_sub")
+        ), nav)
+
+        SettingsSection("settings_classification", listOf(
+            Triple("categories", "categories", "categories_sub"),
+            Triple("tags", "tags_and_labels", "tags_one_system"),
+            Triple("notes", "notes", "no_notes_sub")
+        ), nav)
+
+        SettingsSection("settings_money_objects", listOf(
+            Triple("assets", "assets", "assets_sub"),
+            Triple("debts", "debts_loans", "debts_sub"),
+            Triple("projects", "projects", "projects_sub"),
+            Triple("budgets", "budgets", "budgets_sub"),
+            Triple("goals", "goals", "goals_sub"),
+            Triple("recurring", "recurring", "recurring_sub"),
+            Triple("reminders", "reminders", "reminders_sub")
+        ), nav)
+
         WlCard {
-            Text(s("language"), style = MaterialTheme.typography.titleSmall)
+            Text(s("settings_appearance"), style = MaterialTheme.typography.titleSmall)
             Spacer(Modifier.height(8.dp))
             ChoiceRow(s("language"), listOf(
                 "system" to s("lang_system"),
@@ -144,50 +168,49 @@ fun SettingsScreen(vm: AppViewModel, state: AppViewModel.UiState, nav: NavHostCo
                 "western" to s("digits_western"),
                 "eastern" to s("digits_eastern")
             ), state.prefs.digitStyle) { vm.setDigits(it) }
+            ChoiceRow(s("base_currency"), listOf("EGP" to "EGP", "USD" to "USD", "EUR" to "EUR", "SAR" to "SAR"),
+                state.prefs.baseCurrency) { vm.setBaseCurrency(it) }
+            Spacer(Modifier.height(4.dp))
+            LegalText(s("base_currency_sub"))
         }
+        SettingsSection("settings_look", listOf(
+            Triple("theme", "themes", "themes_sub"),
+            Triple("categories", "icon_library", "icon_library_sub")
+        ), nav)
+
+        SettingsSection("settings_money_setup", listOf(
+            Triple("currencies", "currencies", "rates_note")
+        ), nav)
 
         WlCard {
             ToggleRow(s("hide_amounts"), s("hide_amounts_sub"), state.prefs.hideAmounts) { vm.setHideAmounts(it) }
             ToggleRow(s("hijri_dates"), s("hijri_sub"), state.prefs.hijriEnabled) { vm.setHijri(it) }
         }
 
-        WlCard {
-            Text(s("base_currency"), style = MaterialTheme.typography.titleSmall)
-            Spacer(Modifier.height(6.dp))
-            LegalText(s("base_currency_sub"))
-            Spacer(Modifier.height(8.dp))
-            ChoiceRow(s("base_currency"), listOf("EGP" to "EGP", "USD" to "USD", "EUR" to "EUR", "SAR" to "SAR"),
-                state.prefs.baseCurrency) { vm.setBaseCurrency(it) }
-        }
+        SettingsSection("settings_data", listOf(
+            Triple("backup", "backup", "backup_sub"),
+            Triple("exports", "exports", "exports_sub"),
+            Triple("importexport", "import_export", "import_export_sub"),
+            Triple("drive", "drive_sync", "drive_not_in_build_sub")
+        ), nav)
 
         WlCard {
             Text(s("security"), style = MaterialTheme.typography.titleSmall)
             ToggleRow(s("app_lock"), s("app_lock_sub"), state.prefs.appLockEnabled) { on ->
-                if (on) pinTarget = true else {
-                    // turning the lock off requires the current PIN
-                    pinTarget = true
-                }
+                // both directions go through the PIN dialog: setting one confirms it, turning the
+                // lock off proves you know it
+                pinTarget = true
             }
             if (state.prefs.appLockEnabled) {
                 LegalText(s("app_lock_on"))
             }
-        }
-
-        WlCard {
+            Spacer(Modifier.height(6.dp))
             Text(s("privacy"), style = MaterialTheme.typography.titleSmall)
             Spacer(Modifier.height(6.dp))
             LegalText(s("privacy_line"))
-            Spacer(Modifier.height(4.dp))
             LegalText(s("no_internet_permission"))
         }
 
-        WlCard(onClick = { nav.navigate("backup") }) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(s("backup"), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-                Icon(Icons.Filled.ChevronRight, contentDescription = null)
-            }
-            LegalText(s("backup_sub"))
-        }
         SecondaryButton(s("about"), onClick = { nav.navigate("about") })
         Spacer(Modifier.height(32.dp))
     }
@@ -272,5 +295,37 @@ fun AboutScreen(vm: AppViewModel, state: AppViewModel.UiState, nav: NavHostContr
             }
         }
         Spacer(Modifier.height(24.dp))
+    }
+}
+
+/**
+ * M20 — one section = one header + the manage screens it owns. The subtitle is the honest one-sentence
+ * explanation, never a marketing line, and every row is a 48dp target.
+ */
+@Composable
+private fun SettingsSection(sectionKey: String, rows: List<Triple<String, String, String>>, nav: NavHostController) {
+    Column(Modifier.fillMaxWidth()) {
+        Text(
+            s(sectionKey),
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.padding(top = 8.dp, bottom = 6.dp)
+        )
+        WlCard(padding = 0.dp) {
+            rows.forEachIndexed { index, (route, titleKey, subKey) ->
+                if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Row(
+                    Modifier.fillMaxWidth().clickable { nav.navigate(route) }
+                        .heightIn(min = 56.dp).padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(s(titleKey), style = MaterialTheme.typography.titleSmall)
+                        Text(s(subKey), style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+                    }
+                    Icon(Icons.Filled.ChevronRight, contentDescription = null)
+                }
+            }
+        }
     }
 }

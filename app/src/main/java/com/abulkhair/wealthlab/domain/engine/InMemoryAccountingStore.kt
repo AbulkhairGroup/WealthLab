@@ -162,6 +162,7 @@ class InMemoryAccountingStore : AccountingStore {
     override fun updateCategory(c: Category) { put(categoryRows, c.id, c) }
     override fun insertTag(t: Tag): Id { val id = if (t.id == NO_ID) next() else t.id; put(tagRows, id, t.copy(id = id)); return id }
     override fun updateTag(t: Tag) { put(tagRows, t.id, t) }
+    override fun deleteTag(id: Id) { tagRows.remove(id) }
 
     fun findTagByName(profileId: Id, name: String): Tag? =
         tagRows.values.firstOrNull { it.profileId == profileId && it.name.equals(name.trim(), ignoreCase = true) }
@@ -210,8 +211,10 @@ class InMemoryAccountingStore : AccountingStore {
     override fun updateReminder(r: Reminder) { put(reminderRows, r.id, r) }
     override fun insertExchangeRate(r: ExchangeRate): Id { val id = if (r.id == NO_ID) next() else r.id; put(rateRows, id, r.copy(id = id)); return id }
     override fun updateExchangeRate(r: ExchangeRate) { put(rateRows, r.id, r) }
+    override fun deleteExchangeRate(id: Id) { rateRows.remove(id) }
     override fun insertAlias(a: AliasRule): Id { val id = if (a.id == NO_ID) next() else a.id; put(aliasRows, id, a.copy(id = id)); return id }
     override fun updateAlias(a: AliasRule) { put(aliasRows, a.id, a) }
+    override fun deleteAlias(id: Id) { aliasRows.remove(id) }
 
     // ---------- notes, saved calculations, export schedules ----------
     override fun notes(profileId: Id): List<Note> =

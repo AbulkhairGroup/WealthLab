@@ -51,6 +51,7 @@ interface AccountingStore {
     fun updateCategory(c: Category)
     fun insertTag(t: Tag): Id
     fun updateTag(t: Tag)
+    fun deleteTag(id: Id)
 
     fun insertTransaction(t: Transaction): Id
     fun updateTransaction(t: Transaction)
@@ -78,8 +79,10 @@ interface AccountingStore {
     fun updateReminder(r: Reminder)
     fun insertExchangeRate(r: ExchangeRate): Id
     fun updateExchangeRate(r: ExchangeRate)
+    fun deleteExchangeRate(id: Id)
     fun insertAlias(a: AliasRule): Id
     fun updateAlias(a: AliasRule)
+    fun deleteAlias(id: Id)
 
     // -------- M9/M29/M30: notes, saved calculations and scheduled exports --------
     // These are first-class profile rows (not append-only), so they get the same scoping rule as

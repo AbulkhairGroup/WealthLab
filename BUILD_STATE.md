@@ -45,7 +45,7 @@ npm install kotlin-compiler --prefix /tmp          # Kotlin 2.4.x (npm)
   app/src/main/java/com/abulkhair/wealthlab/ui/theme/Themes.kt \
   app/src/main/java/com/abulkhair/wealthlab/ui/theme/SemanticColors.kt
 
-# 2. compile + run the JVM suite (142 tests; JUnit shim + reflective runner)
+# 2. compile + run the JVM suite (150 tests; JUnit shim + reflective runner)
 /tmp/kc.sh -nowarn -cp /tmp/wl/out-core:/tmp/wl/runner.jar -d /tmp/wl/out-test \
   app/src/test/java/com/abulkhair/wealthlab
 java -Dfile.encoding=UTF-8 -cp /tmp/wl/out-test:/tmp/wl/out-core:/tmp/wl/runner.jar:\
@@ -76,7 +76,7 @@ java -Dfile.encoding=UTF-8 -cp /tmp/wl/out-test:/tmp/wl/out-core:/tmp/wl/runner.
 
 ## Suite status
 
-`146 tests, 0 failures` (last run). Per class:
+`150 tests, 0 failures` (last run). Per class:
 
 | Class | Tests | Covers |
 |---|---|---|
@@ -91,6 +91,7 @@ java -Dfile.encoding=UTF-8 -cp /tmp/wl/out-test:/tmp/wl/out-core:/tmp/wl/runner.
 | `TrackerTest` | 7 | M26 append-only trail, ordering, filters, digest |
 | `ThemeCatalogueTest` | 6 | 59 themes apply; string catalogue completeness + bilingual |
 | `InterfaceModeTest` | 6 | M27 policies, hidden-but-running, module visibility |
+| `CatalogueAdminTest` | 4 | M20 tag/rate/label CRUD through the store: real deletes, profile isolation, rate edit keeps identity + as-of date |
 | `ModeConsistencyTest` | 4 | M27 mode-consistency: totals identical in all four modes, hidden modules still counted |
 | `EngineTrackerTest` | 4 | engine writes the trail on create/edit/delete, no-op edits stay silent |
 | `AssistantTrackerTest` | 4 | «إيه اللي اتغير الأسبوع ده؟» answers from the Tracker |
@@ -119,7 +120,7 @@ java -Dfile.encoding=UTF-8 -cp /tmp/wl/out-test:/tmp/wl/out-core:/tmp/wl/runner.
 | M17 quick entry | done | free-text parsing incl. M29 expressions |
 | M18 backup | done | AES-256-GCM envelope, restore drill test |
 | M19 CSV import/export | done | UTF-8 BOM, Excel-safe, Arabic-comma safe |
-| M20 settings control centre | done | every object type editable from Settings |
+| M20 settings control centre | done | sections → the same manage screens the modules use; tag/label and currency-rate CRUD added (`deleteTag`/`deleteAlias`/`deleteExchangeRate` on the store) |
 | M21 quick add | done | `QuickEntryBox` / `QuickEntryScreen` |
 | M22 universal filter | done | `FilterEngine` + saved filter groups |
 | M23 gameya tracker | done | see M11 |
@@ -149,7 +150,7 @@ java -Dfile.encoding=UTF-8 -cp /tmp/wl/out-test:/tmp/wl/out-core:/tmp/wl/runner.
 
 - pure-layer compile → OK
 - whole-app type check against `.uiverify/stubs` → OK (0 errors)
-- suite → **146 passed / 0 failed**
+- suite → **150 passed / 0 failed**
 
 ## Next action (one line)
 

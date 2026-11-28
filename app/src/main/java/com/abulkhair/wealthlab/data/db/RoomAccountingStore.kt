@@ -75,6 +75,7 @@ class RoomAccountingStore(private val db: WealthLabDb) : AccountingStore {
         existing?.id ?: db.tags().insert(TagEntity.from(t))
     }
     override fun updateTag(t: Tag) = io { db.tags().update(TagEntity.from(t)) }
+    override fun deleteTag(id: Id) = io { db.tags().delete(id) }
 
     override fun insertTransaction(t: Transaction): Id = io {
         val id = db.transactions().insert(TransactionEntity.from(t))
@@ -111,8 +112,10 @@ class RoomAccountingStore(private val db: WealthLabDb) : AccountingStore {
     override fun insertReminder(r: Reminder): Id = io { db.reminders().insert(ReminderEntity.from(r)) }
     override fun updateReminder(r: Reminder) = io { db.reminders().update(ReminderEntity.from(r)) }
     override fun insertExchangeRate(r: ExchangeRate): Id = io { db.exchangeRates().insert(ExchangeRateEntity.from(r)) }
+    override fun deleteExchangeRate(id: Id) = io { db.exchangeRates().delete(id) }
     override fun updateExchangeRate(r: ExchangeRate) = io { db.exchangeRates().update(ExchangeRateEntity.from(r)) }
     override fun insertAlias(a: AliasRule): Id = io { db.aliases().insert(AliasEntity.from(a)) }
+    override fun deleteAlias(id: Id) = io { db.aliases().delete(id) }
     override fun updateAlias(a: AliasRule) = io { db.aliases().update(AliasEntity.from(a)) }
 
     // ---------- notes, saved calculations, export schedules (M9 / M29 / M30) ----------

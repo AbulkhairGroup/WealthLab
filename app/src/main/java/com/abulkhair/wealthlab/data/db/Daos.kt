@@ -63,6 +63,7 @@ interface TagDao {
     @Query("SELECT * FROM tags WHERE profileId = :profileId ORDER BY name") suspend fun ofProfile(profileId: Long): List<TagEntity>
     @Query("SELECT * FROM tags WHERE profileId = :profileId ORDER BY name") fun observeOfProfile(profileId: Long): Flow<List<TagEntity>>
     @Query("SELECT * FROM tags WHERE profileId = :profileId AND name = :name LIMIT 1") suspend fun byName(profileId: Long, name: String): TagEntity?
+    @Query("DELETE FROM tags WHERE id = :id") suspend fun delete(id: Long)
     @Query("DELETE FROM tags WHERE profileId = :profileId") suspend fun deleteAll(profileId: Long)
 }
 
@@ -210,6 +211,7 @@ interface ExchangeRateDao {
     @Update suspend fun update(r: ExchangeRateEntity)
     @Query("SELECT * FROM exchange_rates WHERE profileId = :profileId ORDER BY id") suspend fun ofProfile(profileId: Long): List<ExchangeRateEntity>
     @Query("SELECT * FROM exchange_rates WHERE id = :id") suspend fun byId(id: Long): ExchangeRateEntity?
+    @Query("DELETE FROM exchange_rates WHERE id = :id") suspend fun delete(id: Long)
     @Query("DELETE FROM exchange_rates WHERE profileId = :profileId") suspend fun deleteAll(profileId: Long)
 }
 
@@ -227,6 +229,7 @@ interface AliasDao {
     @Insert suspend fun insert(a: AliasEntity): Long
     @Update suspend fun update(a: AliasEntity)
     @Query("SELECT * FROM aliases WHERE profileId = :profileId") suspend fun ofProfile(profileId: Long): List<AliasEntity>
+    @Query("DELETE FROM aliases WHERE id = :id") suspend fun delete(id: Long)
     @Query("DELETE FROM aliases WHERE profileId = :profileId") suspend fun deleteAll(profileId: Long)
 }
 
