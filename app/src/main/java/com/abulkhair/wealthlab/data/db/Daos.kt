@@ -253,6 +253,8 @@ interface SavedCalculationDao {
     suspend fun ofProfile(profileId: Long): List<SavedCalculationEntity>
     @Query("SELECT * FROM saved_calculations WHERE profileId = :profileId AND linkedType = :type AND linkedId = :linkedId")
     suspend fun forRecord(profileId: Long, type: String, linkedId: Long): List<SavedCalculationEntity>
+    /** profile deletion only — never called to erase a single calculation */
+    @Query("DELETE FROM saved_calculations WHERE profileId = :profileId") suspend fun deleteAll(profileId: Long)
 }
 
 @Dao
@@ -262,6 +264,7 @@ interface ExportScheduleDao {
     @Query("DELETE FROM export_schedules WHERE id = :id") suspend fun delete(id: Long)
     @Query("SELECT * FROM export_schedules WHERE profileId = :profileId ORDER BY id") suspend fun ofProfile(profileId: Long): List<ExportScheduleEntity>
     @Query("SELECT * FROM export_schedules WHERE active = 1 ORDER BY nextRunMillis") suspend fun dueNow(): List<ExportScheduleEntity>
+    @Query("DELETE FROM export_schedules WHERE profileId = :profileId") suspend fun deleteAll(profileId: Long)
 }
 
 @Dao
@@ -271,6 +274,7 @@ interface NoteDao {
     @Query("DELETE FROM notes WHERE id = :id") suspend fun delete(id: Long)
     @Query("SELECT * FROM notes WHERE profileId = :profileId ORDER BY updatedAt DESC, id DESC") suspend fun ofProfile(profileId: Long): List<NoteEntity>
     @Query("SELECT * FROM notes WHERE profileId = :profileId AND linkedType = :type AND linkedId = :linkedId") suspend fun forRecord(profileId: Long, type: String, linkedId: Long): List<NoteEntity>
+    @Query("DELETE FROM notes WHERE profileId = :profileId") suspend fun deleteAll(profileId: Long)
 }
 
 /** Append-only: there is intentionally no @Update / @Delete here (M26). */
@@ -283,5 +287,12 @@ interface AuditEventDao {
     suspend fun history(profileId: Long, module: String, recordId: Long): List<AuditEventEntity>
     @Query("SELECT * FROM audit_events WHERE profileId = :profileId ORDER BY createdAt ASC, id ASC")
     suspend fun allFor(profileId: Long): List<AuditEventEntity>
+    /** every profile, oldest first — export/backup only */
+    @Query("SELECT * FROM audit_events ORDER BY createdAt ASC, id ASC") suspend fun allRows(): List<AuditEventEntity>
     @Query("SELECT COUNT(*) FROM audit_events WHERE profileId = :profileId") suspend fun count(profileId: Long): Int
+    /**
+     * Profile deletion only. The trail is append-only while a profile exists; when the user deletes
+     * the profile itself, its trail goes with it (nothing survives to leak into another space).
+     */
+    @Query("DELETE FROM audit_events WHERE profileId = :profileId") suspend fun deleteAll(profileId: Long)
 }

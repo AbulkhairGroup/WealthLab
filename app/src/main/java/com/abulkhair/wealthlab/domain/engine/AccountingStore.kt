@@ -81,6 +81,24 @@ interface AccountingStore {
     fun insertAlias(a: AliasRule): Id
     fun updateAlias(a: AliasRule)
 
+    // -------- M9/M29/M30: notes, saved calculations and scheduled exports --------
+    // These are first-class profile rows (not append-only), so they get the same scoping rule as
+    // every other entity: nothing leaks across profiles.
+    fun notes(profileId: Id): List<Note>
+    fun notesFor(profileId: Id, linkedType: LinkedType, linkedId: Id): List<Note>
+    fun insertNote(n: Note): Id
+    fun updateNote(n: Note)
+    fun deleteNote(id: Id)
+
+    fun savedCalculations(profileId: Id): List<SavedCalculation>
+    fun insertSavedCalculation(c: SavedCalculation): Id
+    fun deleteSavedCalculation(id: Id)
+
+    fun exportSchedules(profileId: Id): List<com.abulkhair.wealthlab.domain.export.ExportSchedule>
+    fun insertExportSchedule(s: com.abulkhair.wealthlab.domain.export.ExportSchedule): Id
+    fun updateExportSchedule(s: com.abulkhair.wealthlab.domain.export.ExportSchedule)
+    fun deleteExportSchedule(id: Id)
+
     /** Runs [block] inside one database transaction (Room: withTransaction). Atomic for R9. */
     fun <T> atomic(block: () -> T): T
 }

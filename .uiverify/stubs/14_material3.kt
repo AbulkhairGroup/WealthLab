@@ -140,3 +140,7 @@ class DatePickerState { val selectedDateMillis: Long? get() = null }
     onTextLayout: ((Any) -> Unit)? = null,
     style: TextStyle = TextStyle()
 ) {}
+
+/** Extended FAB (uses a text label next to the icon). */
+@Composable fun ExtendedFloatingActionButton(onClick: () -> Unit, text: @Composable () -> Unit, icon: @Composable () -> Unit = {}) {}
+@Composable fun ExtendedFloatingActionButton(text: @Composable () -> Unit, onClick: () -> Unit) {}

@@ -31,7 +31,27 @@ class AppContainer(val context: Context) {
 
     var baseCurrency: String = "EGP"
 
-    val accounting: AccountingEngine by lazy { AccountingEngine(store) }
+    /** M26 — the append-only trail every write goes through. */
+    val auditor: com.abulkhair.wealthlab.data.db.RoomAuditStore by lazy {
+        com.abulkhair.wealthlab.data.db.RoomAuditStore(db)
+    }
+
+    /**
+     * The acting user for the trail is read on every write (not captured once), so switching the
+     * active space immediately attributes new events to the right person.
+     */
+    val accounting: AccountingEngine by lazy {
+        AccountingEngine(store, auditor, { uiStateUserId() })
+    }
+
+    /** set by the view-model whenever the active user changes */
+    @Volatile private var currentUserId: Long = 0
+    fun setActingUser(userId: Long) { currentUserId = userId }
+    private fun uiStateUserId(): Long = currentUserId
+
+    val tracker: com.abulkhair.wealthlab.domain.tracker.TrackerEngine by lazy {
+        com.abulkhair.wealthlab.domain.tracker.TrackerEngine(auditor)
+    }
     val reports: ReportEngine by lazy { ReportEngine(store, baseCurrency) }
     val insights: InsightsEngine by lazy { InsightsEngine(store, accounting, baseCurrency) }
     val filters: FilterEngine by lazy { FilterEngine(store, baseCurrency) }
@@ -40,7 +60,7 @@ class AppContainer(val context: Context) {
     fun goldPrices(): Map<Int, Long> = Gold.pricesOf(store.settings())
 
     val assistant: AssistantEngine by lazy {
-        AssistantEngine(store, accounting, baseCurrency, { goldPrices() })
+        AssistantEngine(store, accounting, baseCurrency, { goldPrices() }, tracker)
     }
 
     val backup: BackupRepository by lazy {

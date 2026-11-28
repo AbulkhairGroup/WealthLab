@@ -43,11 +43,13 @@ fun MoreScreen(vm: AppViewModel, state: AppViewModel.UiState, nav: NavHostContro
         "group_automation" to listOf(
             Triple("recurring", "recurring", "recurring_sub"),
             Triple("reminders", "reminders", "reminders_sub"),
-            Triple("calendar", "calendar", "calendar_sub")
+            Triple("calendar", "calendar", "calendar_sub"),
+            Triple("tracker", "tracker", "tracker_sub")
         ),
         "group_data" to listOf(
             Triple("importexport", "import_export", "import_export_sub"),
             Triple("backup", "backup", "backup_sub"),
+            Triple("exports", "exports", "exports_sub"),
             Triple("filters", "filters", "filters_sub")
         ),
         "group_personal" to listOf(

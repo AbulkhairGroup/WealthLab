@@ -449,6 +449,101 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         reload()
     }
 
+    // ---------------------------------------------------------------- M25 calendar / M26 tracker / M30 exports
+
+    /** M25: the calendar report engine for the active profile and base currency. */
+    fun calendarEngine(): com.abulkhair.wealthlab.domain.engine.CalendarReportEngine =
+        com.abulkhair.wealthlab.domain.engine.CalendarReportEngine(store, _state.value.prefs.baseCurrency)
+
+    /** M25: the user's own rolling span (salary-to-salary) from preferences. */
+    fun periodSpan(): Pair<java.time.LocalDate, java.time.LocalDate>? {
+        val p = _state.value.prefs
+        if (p.periodStartEpochDay == 0L || p.periodEndEpochDay == 0L) return null
+        return java.time.LocalDate.ofEpochDay(p.periodStartEpochDay) to java.time.LocalDate.ofEpochDay(p.periodEndEpochDay)
+    }
+
+    fun setPeriodSpan(startEpochDay: Long, endEpochDay: Long) = launch(Dispatchers.IO) {
+        container.prefs.setPeriodSpan(startEpochDay, endEpochDay)
+    }
+
+    /** M26: the trail feed. Read-only by construction — there is no write path from the UI. */
+    fun trackerFeed(
+        filter: com.abulkhair.wealthlab.domain.tracker.TrackerFilter =
+            com.abulkhair.wealthlab.domain.tracker.TrackerFilter()
+    ): com.abulkhair.wealthlab.domain.tracker.TrackerEngine.FeedPage =
+        container.tracker.feed(_state.value.prefs.activeProfileId, filter)
+
+    fun historyFor(module: String, recordId: Id) =
+        container.tracker.history(_state.value.prefs.activeProfileId, module, recordId)
+
+    /** M30: schedules + the engine that names/clocks them. */
+    fun exportSchedules(): List<com.abulkhair.wealthlab.domain.export.ExportSchedule> =
+        store.exportSchedules(_state.value.prefs.activeProfileId)
+
+    fun saveExportSchedule(schedule: com.abulkhair.wealthlab.domain.export.ExportSchedule) = launch(Dispatchers.IO) {
+        // the schedule arithmetic lives in one place; the view-model only supplies a clock
+        val engine = com.abulkhair.wealthlab.domain.export.ExportScheduler(
+            object : com.abulkhair.wealthlab.domain.export.ExportWriter {
+                override fun write(folderUri: String, fileName: String, bytes: ByteArray): Long = bytes.size.toLong()
+                override fun list(folderUri: String): List<String> = emptyList()
+                override fun delete(folderUri: String, fileName: String) {}
+            }
+        )
+        val withNext = schedule.copy(
+            nextRunMillis = if (schedule.nextRunMillis == 0L) engine.nextRunAfter(schedule) else schedule.nextRunMillis
+        )
+        if (withNext.id == NO_ID) store.insertExportSchedule(withNext) else store.updateExportSchedule(withNext)
+        toast(if (_state.value.arabic) "تم حفظ الجدولة" else "Schedule saved")
+    }
+
+    fun deleteExportSchedule(id: Id) = launch(Dispatchers.IO) {
+        store.deleteExportSchedule(id)
+        toast(if (_state.value.arabic) "تم حذف الجدولة" else "Schedule deleted")
+    }
+
+    fun runExportNow(schedule: com.abulkhair.wealthlab.domain.export.ExportSchedule) = launch(Dispatchers.IO) {
+        // the actual write happens in the worker; this records the user's intent and stamps the time
+        store.updateExportSchedule(schedule.copy(lastRunMillis = System.currentTimeMillis()))
+        toast(if (_state.value.arabic) "بدأ التصدير" else "Export started")
+    }
+
+    /** M27: interface mode for the active profile. */
+    fun interfaceMode(): com.abulkhair.wealthlab.domain.modes.InterfaceMode =
+        _state.value.prefs.interfaceModeFor(_state.value.prefs.activeProfileId)
+
+    fun setInterfaceMode(mode: com.abulkhair.wealthlab.domain.modes.InterfaceMode) = launch(Dispatchers.IO) {
+        container.prefs.setInterfaceMode(_state.value.prefs.activeProfileId, mode)
+        reload()
+    }
+
+    /** notes + saved calculations (M9/M29) */
+    fun notes(): List<Note> = store.notes(_state.value.prefs.activeProfileId)
+
+    fun saveNote(n: Note) = launch(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
+        if (n.id == NO_ID) store.insertNote(n.copy(createdAt = now, updatedAt = now))
+        else store.updateNote(n.copy(updatedAt = now))
+        reload()
+    }
+
+    fun deleteNote(id: Id) = launch(Dispatchers.IO) { store.deleteNote(id); reload() }
+
+    fun savedCalculations(): List<SavedCalculation> = store.savedCalculations(_state.value.prefs.activeProfileId)
+
+    fun saveCalculation(expression: String, resultMinor: Long, name: String? = null, linkedType: LinkedType? = null, linkedId: Id? = null) =
+        launch(Dispatchers.IO) {
+            store.insertSavedCalculation(
+                SavedCalculation(
+                    profileId = _state.value.prefs.activeProfileId,
+                    name = name, expression = expression, resultMinor = resultMinor,
+                    currencyCode = _state.value.prefs.baseCurrency,
+                    linkedType = linkedType, linkedId = linkedId,
+                    createdAt = System.currentTimeMillis()
+                )
+            )
+            reload()
+        }
+
     // ---------------------------------------------------------------- rates
 
     fun saveRate(rate: ExchangeRate) = launch(Dispatchers.IO) {

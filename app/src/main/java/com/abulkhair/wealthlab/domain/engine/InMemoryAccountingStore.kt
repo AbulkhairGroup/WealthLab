@@ -30,6 +30,9 @@ class InMemoryAccountingStore : AccountingStore {
     private val reminderRows = linkedMapOf<Id, Reminder>()
     private val rateRows = linkedMapOf<Id, ExchangeRate>()
     private val aliasRows = linkedMapOf<Id, AliasRule>()
+    private val noteRows = linkedMapOf<Id, Note>()
+    private val calcRows = linkedMapOf<Id, SavedCalculation>()
+    private val scheduleRows = linkedMapOf<Id, com.abulkhair.wealthlab.domain.export.ExportSchedule>()
     private val attachmentRows = mutableListOf<Attachment>()
 
     private var seq = 1L
@@ -209,6 +212,30 @@ class InMemoryAccountingStore : AccountingStore {
     override fun updateExchangeRate(r: ExchangeRate) { put(rateRows, r.id, r) }
     override fun insertAlias(a: AliasRule): Id { val id = if (a.id == NO_ID) next() else a.id; put(aliasRows, id, a.copy(id = id)); return id }
     override fun updateAlias(a: AliasRule) { put(aliasRows, a.id, a) }
+
+    // ---------- notes, saved calculations, export schedules ----------
+    override fun notes(profileId: Id): List<Note> =
+        noteRows.values.filter { it.profileId == profileId }.sortedWith(compareByDescending<Note> { it.updatedAt }.thenByDescending { it.id })
+    override fun notesFor(profileId: Id, linkedType: LinkedType, linkedId: Id): List<Note> =
+        notes(profileId).filter { it.linkedType == linkedType && it.linkedId == linkedId }
+    override fun insertNote(n: Note): Id { val id = if (n.id == NO_ID) next() else n.id; put(noteRows, id, n.copy(id = id)); return id }
+    override fun updateNote(n: Note) { put(noteRows, n.id, n) }
+    override fun deleteNote(id: Id) { noteRows.remove(id) }
+
+    override fun savedCalculations(profileId: Id): List<SavedCalculation> =
+        calcRows.values.filter { it.profileId == profileId }.sortedWith(compareByDescending<SavedCalculation> { it.createdAt }.thenByDescending { it.id })
+    override fun insertSavedCalculation(c: SavedCalculation): Id {
+        val id = if (c.id == NO_ID) next() else c.id; put(calcRows, id, c.copy(id = id)); return id
+    }
+    override fun deleteSavedCalculation(id: Id) { calcRows.remove(id) }
+
+    override fun exportSchedules(profileId: Id): List<com.abulkhair.wealthlab.domain.export.ExportSchedule> =
+        scheduleRows.values.filter { it.profileId == profileId }.sortedBy { it.id }
+    override fun insertExportSchedule(s: com.abulkhair.wealthlab.domain.export.ExportSchedule): Id {
+        val id = if (s.id == NO_ID) next() else s.id; put(scheduleRows, id, s.copy(id = id)); return id
+    }
+    override fun updateExportSchedule(s: com.abulkhair.wealthlab.domain.export.ExportSchedule) { put(scheduleRows, s.id, s) }
+    override fun deleteExportSchedule(id: Id) { scheduleRows.remove(id) }
 
     // ---------- helpers used by tests and the seeder ----------
     fun createProfile(userName: String, profileName: String, baseCurrency: String = "EGP"): Profile {

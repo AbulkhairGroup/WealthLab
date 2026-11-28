@@ -115,6 +115,27 @@ class RoomAccountingStore(private val db: WealthLabDb) : AccountingStore {
     override fun insertAlias(a: AliasRule): Id = io { db.aliases().insert(AliasEntity.from(a)) }
     override fun updateAlias(a: AliasRule) = io { db.aliases().update(AliasEntity.from(a)) }
 
+    // ---------- notes, saved calculations, export schedules (M9 / M29 / M30) ----------
+    override fun notes(profileId: Id): List<Note> = io { db.notes().ofProfile(profileId).map { it.toDomain() } }
+    override fun notesFor(profileId: Id, linkedType: LinkedType, linkedId: Id): List<Note> =
+        io { db.notes().forRecord(profileId, linkedType.name, linkedId).map { it.toDomain() } }
+    override fun insertNote(n: Note): Id = io { db.notes().insert(NoteEntity.from(n)) }
+    override fun updateNote(n: Note) = io { db.notes().update(NoteEntity.from(n)) }
+    override fun deleteNote(id: Id) = io { db.notes().delete(id) }
+
+    override fun savedCalculations(profileId: Id): List<SavedCalculation> =
+        io { db.savedCalculations().ofProfile(profileId).map { it.toDomain() } }
+    override fun insertSavedCalculation(c: SavedCalculation): Id = io { db.savedCalculations().insert(SavedCalculationEntity.from(c)) }
+    override fun deleteSavedCalculation(id: Id) = io { db.savedCalculations().delete(id) }
+
+    override fun exportSchedules(profileId: Id): List<com.abulkhair.wealthlab.domain.export.ExportSchedule> =
+        io { db.exportSchedules().ofProfile(profileId).map { it.toDomain() } }
+    override fun insertExportSchedule(s: com.abulkhair.wealthlab.domain.export.ExportSchedule): Id =
+        io { db.exportSchedules().insert(ExportScheduleEntity.from(s)) }
+    override fun updateExportSchedule(s: com.abulkhair.wealthlab.domain.export.ExportSchedule) =
+        io { db.exportSchedules().update(ExportScheduleEntity.from(s)) }
+    override fun deleteExportSchedule(id: Id) = io { db.exportSchedules().delete(id) }
+
     override fun <T> atomic(block: () -> T): T = io {
         db.withTransaction { block() }
     }
@@ -142,6 +163,8 @@ class RoomAccountingStore(private val db: WealthLabDb) : AccountingStore {
             db.projects().deleteAll(profileId); db.gameyaRounds().deleteAll(profileId); db.gameyas().deleteAll(profileId)
             db.recurringRules().deleteAll(profileId); db.reminders().deleteAll(profileId); db.exchangeRates().deleteAll(profileId)
             db.aliases().deleteAll(profileId)
+            db.notes().deleteAll(profileId); db.savedCalculations().deleteAll(profileId)
+            db.exportSchedules().deleteAll(profileId); db.auditEvents().deleteAll(profileId)
             db.profiles().delete(ProfileEntity(id = profileId, userId = 0, name = "", color = 0, createdAt = 0))
         }
     }
