@@ -81,6 +81,7 @@ fun WealthLabNavHost(vm: AppViewModel, state: AppViewModel.UiState, initialRoute
             composable("calendar") { CalendarReportScreen(vm, state, nav) }
             composable("tracker") { TrackerScreen(vm, state, nav) }
             composable("calculator") { CalculatorScreen(vm, state, nav) }
+            composable("notes") { NotesScreen(vm, state, nav) }
             composable("drive") { DriveSyncScreen(vm, state, nav) }
             composable("exports") { ScheduledExportsScreen(vm, state, nav) }
             composable("details/{type}/{id}") { entry ->
