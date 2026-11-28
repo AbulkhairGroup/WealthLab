@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">WealthLab</string>
+    <string name="app_name_ar">مصنع الثروة</string>
+    <string name="widget_description">WealthLab month summary with quick add</string>
+    <string name="widget_retry">Tap to retry</string>
+    <string name="channel_name">WealthLab reminders</string>
+    <string name="channel_desc">Bills, installments, goals and gameya rounds</string>
+    <string name="file_provider_label">WealthLab receipts</string>
+    <string name="brand">WealthLab — By Abulkhair Group — Islam Abulkhair</string>
+</resources>

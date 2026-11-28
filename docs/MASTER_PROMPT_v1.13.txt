@@ -1,0 +1,1142 @@
+WEALTHLAB «مصنع الثروة» — MASTER BUILD PROMPT (v1.5 — 2026-11-28)
+
+ROLE
+You are a senior Android engineer and product builder. Build the complete Android app described below, end to end, in this repository. Do not stop at a scaffold. Work through the BUILD ORDER section step by step, run the build and tests after each checkpoint, fix every error yourself, and finish only when the ACCEPTANCE CRITERIA pass and a debug APK exists.
+
+1. PRODUCT
+WealthLab (Arabic name: «مصنع الثروة») is a professional personal-finance Android app, a product of Abulkhair Group by Islam Abulkhair. Brand lockup on the About screen: "WealthLab — By Abulkhair Group — Islam Abulkhair" and in Arabic «مصنع الثروة».
+One line: a complete, offline money OS for Egyptian households: income, expenses, budgets, debts and loans, assets and investments (including gold), goals, projects, reports — private, bilingual, and honest.
+
+2. SCALE REQUIREMENT (locked by the product owner — read carefully)
+The app supports UNLIMITED USERS, UNLIMITED PROFILES PER USER, and UNLIMITED ACCOUNTS PER PROFILE.
+- Hierarchy: User → Profile → Account. Example: one phone can hold "Islam" (user) with profiles Personal / Family / Business, each profile with its own cash, bank and wallet accounts; the same phone can also hold "Wife" (user) with her own profiles and accounts.
+- No hard caps anywhere in code. Do not limit counts with constants, paging assumptions, or fixed arrays. The only real limit is device storage — that is honest and acceptable.
+- USERS ARE LOCAL, ON-DEVICE SPACES. There is no sign-up, no server, no cloud account. "Unlimited users" means unlimited local user spaces on this device, each fully isolated. True multi-device sync of one user's data needs a server and is OUT OF SCOPE for v1; design repositories so a sync adapter can be added later without changing UI or domain code.
+- Every user can optionally protect their space with their own PIN (salted hash, never plaintext). Switching users always returns to a user-picker screen; no data of one user is ever visible to another.
+- Performance is part of the requirement: database indices on userId and profileId foreign keys, paged/lazy lists for transactions, and a seed/perf test proving the app stays responsive with 10 users × 10 profiles × 10 accounts × 1,000 transactions per profile.
+
+3. AUDIENCE AND PRINCIPLES
+- Users are simple and middle-income Egyptians; many are not tech experts. Every screen must be obvious, forgiving, and fast.
+- Offline-first: 100% of features work with zero internet. No sign-up, no login, no bank connections, no account linking — ever.
+- Privacy: all data stays on the device. No analytics, no ads, no trackers.
+- Bilingual: full English UI and full Arabic UI with proper RTL. Switchable in Settings; default follows the device locale.
+- Currency: EGP is the default. Multi-currency accounts with user-maintained manual exchange rates. No network calls for rates. Each transaction stores a rateToBase snapshot at creation so historical reports never change when rates are edited later; live balances and net worth use the latest manual rates.
+- Awareness only: the app records and explains the user's own numbers. It never gives investment advice, buy/sell recommendations, or religious rulings (no fatwas). Show the disclaimer (Section 13) in onboarding and in Settings → About.
+
+3b. RESEARCH-DERIVED REQUIREMENTS (from a Google Play competitor study of 100 finance apps rated 4.5+, 4,552 analyzed user reviews, Arabic-review themes, and Egyptian market sources — implement these; they are what real users complained about or asked for)
+D1. Zero data loss (complaint themes T01 + AR-02, the loudest Arabic complaint): backup/restore must be boring-reliable. Add a RESTORE DRILL: an automated test that backs up and restores into a fresh install after EVERY schema migration, proving no update ever loses data.
+D2. Correct math, always (T16 wrong balances): every total the app shows must be computable from the engine and match a direct database computation — enforced by F10-style ground-truth tests on dashboard, reports and assistant answers.
+D3. No ads, no paywall traps, honest pricing (T02, T03, AR-01, AR-03): v1 is completely free, no ads, nothing locked. If a paid tier ever comes, the free tier must stay genuinely useful — write this into README as a product promise.
+D4. Arabic quality is a feature (AR-06, the biggest Arabic theme, and T17): full RTL, Eastern/Western digit toggle, correct Arabic plural forms, Hijri date display option next to Gregorian, Egyptian wording (قبض، مصروف، قسط، جمعية).
+D5. Multi-currency without rate surprises (T10, AR-07): per-transaction rate snapshots, manual rates, clear display of which rate was used where.
+D6. Low-effort entry (T18 manual-entry fatigue): Quick Entry (M21), one-tap repeat of last transaction, templates, recurring rules — recording an expense must take under 5 seconds.
+D7. No login wall (T14, AR-05): nothing requires an account, ever.
+D8. Export and reports people can actually use (T09, AR-09): CSV export of everything, shareable report summaries, charts that drill down to transactions.
+D9. Stability after updates (T04, T11): Room migrations tested with real fixtures; no feature ships without its test.
+D10. Bills and installments handled seriously (T07, AR-12): recurring engine, reminders, installment tracking inside debts.
+D11. Sinking funds / planned expenses (59 competitor apps claim it): implement as a goal subtype — a goal tied to a category with auto monthly allocation suggestions.
+D12. Gameya (جمعية) module (Egyptian research: ROSCA money circles are a documented mass behavior in Egypt): see M23 — a feature none of the global competitors localize for.
+
+4. TECH STACK (fixed — if you must substitute, record why in DECISIONS.md)
+- Kotlin, single Android app module, Gradle Kotlin DSL. minSdk 26. Use the compileSdk/targetSdk and AGP version the build environment provides (the planning environment reported AGP 9.1.1 with compileSdk/targetSdk 36 — match what is installed and record it).
+- UI: Jetpack Compose + Material 3. Navigation: Navigation-Compose. Bottom bar with 5 tabs: Home, Ledger, Wealth, Reports, More, plus a top user/profile switcher pill.
+- Local DB: Room (SQLite) with explicit schema versions and migrations. Preferences: DataStore. Background jobs (reminders, recurring engine, auto-backup): WorkManager.
+- Dependency injection: a tiny hand-written AppContainer (no Hilt/Koin) so the project stays beginner-readable.
+- Charts: custom Compose Canvas components (donut, grouped bars, trend line, net-worth curve) with RTL-aware axes and palette-only colors. No third-party chart library.
+- Fonts: bundle Cairo (headings and body, bilingual) and IBM Plex Mono (currency figures) locally as font resources; zero network font requests.
+- Money: store amounts as Long in minor units (piasters); exchange rates as BigDecimal (serialize as String in Room). Never float/double for money.
+- Dates: java.time in the device zone; store epoch millis.
+- Receipts: Android Photo Picker for gallery, TakePicture + FileProvider for camera, files in app-private storage. CSV and backups via Storage Access Framework. No broad storage permissions.
+- No INTERNET permission in the manifest for v1. If any dependency template adds it, remove it and comment out the unused SDK.
+
+5. DESIGN SYSTEM (locked brand — do not invent other colors)
+Palette (use only these, plus white #FFFFFF as a helper):
+- Ink   #021D24  (dark background, darkest text on light)
+- Deep  #042933  (elevated containers, bottom bar)
+- Petrol #063442 (cards, input backgrounds, chart tracks)
+- Steel #093F52  (dividers, borders, outlines)
+- Blue  #216A85  (primary actions, FAB, active tab, links)
+- Sky   #65A7C2  (secondary accents, positive highlights, second chart series)
+- Mist  #C7E5F2  (soft headings on dark, light-theme tinted surface)
+Default theme: dark — Ink background, Mist/white text, Blue primary, Sky secondary. Also provide a light theme.
+THEME CATALOG (locked by the product owner): the app ships with 50+ selectable color themes. Themes are DATA, not code forks: each theme is a small declarative object (id, name EN/AR, dark or light base, and its color roles: background, surface, card, border, primary, secondary, accent, text-primary, text-secondary) rendered by one theme engine. Theme #1 and the install default is "Abulkhair Group" built from the locked 7-colour palette above; the other 49+ are tasteful variations (deep green, desert sand, burgundy, monochrome, ocean, sunset, high-contrast accessibility themes, etc.) you design and name in both languages. A theme picker screen shows live preview swatches and applies instantly without restart; every screen, chart and the widget follow the active theme. The choice is stored per user (a profile can override it). Add a unit test proving the brand theme uses ONLY the 7 locked colors plus white, and that the catalog contains at least 50 valid themes with all required color roles.
+Full RTL when Arabic is active: mirrored layouts and icons. Settings option for digits: Western (0-9, default) or Eastern Arabic (٠-٩). Format EGP as "EGP" / «ج.م».
+App icon concept: a wallet inside a shield with an upward growth arrow, drawn from the palette as a vector drawable (adaptive + legacy densities). Do not download assets from the internet.
+Touch targets at least 48dp, subtle Material 3 ripples, transitions under 300ms, helpful empty states with one primary action, confirmation sheets for deletes and restores.
+
+6. ACCOUNTING MODEL (locked rules — implement exactly)
+Transaction types: EXPENSE, INCOME, TRANSFER, ASSET_PURCHASE, ASSET_SALE, DEBT_PRINCIPAL_PAYMENT, FINANCING_COST, LOAN_GIVEN, LOAN_REPAYMENT_RECEIVED.
+Categories: two levels (main → sub) plus free tags per transaction. Seed expense mains: Health Care, Cosmetics, Food & Drink, Entertainment & Games, Transport, Projects, Goals, Debits, Bills & Subscriptions, Accessories, Groceries, Installments. Seed income mains: Salary, Business, Gifts, «دخل قروض» (Borrowed money), Asset sale proceeds. The user can add/edit/delete any category or subcategory.
+Rules:
+R1. Money out is not always an expense. Buying an investment/asset is ASSET_PURCHASE: it reduces the account balance, creates or updates the asset, and is excluded from living-expense reports.
+R2. Borrowing money: record INCOME in category «دخل قروض» and auto-create or update a Debt (I owe) linked to that transaction; the debt balance increases.
+R3. Repaying a debt: record EXPENSE in category «سداد الديون» as DEBT_PRINCIPAL_PAYMENT linked to the debt; the debt balance decreases; the debt auto-closes at zero. Interest/fees are FINANCING_COST, reported separately from principal.
+R4. Lending money: record money out as LOAN_GIVEN from an account; it automatically creates a Loan (owed to me) in the Debts module. Payback is LOAN_REPAYMENT_RECEIVED income linked to the loan.
+R5. Selling an asset: ASSET_SALE adds proceeds to INCOME (category "Asset sale proceeds") and reduces/closes the asset. Profit vs cost basis shows in the investments module, never mixed into salary income.
+R6. Transfers between the user's own accounts move money without touching income or expense totals; when currencies differ, ask for the rate and store it on both legs.
+R7. Reports separate: earned income vs borrowed money vs asset-sale proceeds; and living expenses vs principal repayments vs financing costs vs investments. Loans and principal repayments are excluded from the "earned income / living expenses" headlines.
+R8. Every domain (expenses, debts, loans, assets, goals, projects) is its own module with its own screens and storage; they link only through transaction references for reports.
+R9. Linked multi-row operations are atomic: borrowing (transaction + debt), gold purchase (transaction + asset), asset sale (transaction + asset close + realized P/L), repayment (transaction + balance update). Use Room @Transaction so a failure rolls back everything.
+R10. Projects, goals and budgets are LINKED to income and expenses, never parallel ledgers. Every transaction can carry an optional projectId and/or goalId. A project's profit/loss is computed live from its linked income and expense transactions. A goal is funded by linked allocation transactions (movements into the goal, tracked and excluded from living expenses) and its screen shows that linked history. A budget watches the real expense transactions in its category live; there is no separate budget math to drift out of sync.
+R11. Income and expenses are LINKED to assets and liabilities. Every income/expense transaction can optionally link to an asset, a debt or a loan (e.g., maintenance expense on a property asset, a payment linked to its debt). ASSET_PURCHASE/ASSET_SALE and DEBT/LOAN flows already link automatically; this rule adds optional manual linking everywhere else. Net worth = sum of account balances + current asset values − remaining liabilities, computed from these links. Linking is a reference only: it never counts an amount twice.
+R12. ALL MODULES ARE INTERLINKED. Storage stays per-module (R8), but every relationship in the MODULE RELATIONSHIP MAP (Section 8b) is a real, navigable reference in both directions: from a transaction to its debt/asset/goal/project, and from the debt/asset/goal/project to its full list of linked transactions. No orphan screens: every module screen can reach the entities it is linked to in one tap.
+R13. EVERYTHING IS OPENABLE AND EDITABLE. Tapping ANY item anywhere — a transaction in a list, a category in a donut chart, a debt on the dashboard, a goal in a report, a day in the calendar, an entity inside an assistant answer — opens that item's FULL DETAILS SCREEN: every field, its linked entities one tap away (R12), its history, and an Edit action. Every entity type (transaction, account, category, tag, debt, loan, asset, investment, goal, budget, project, recurring rule, reminder, exchange rate, user, profile) has this details screen and an edit flow. Edits go through the same AccountingEngine rules and atomic operations as creation; an edit that changes a linked balance recomputes every affected total immediately; before saving an edit with side effects (e.g., changing an amount linked to a debt), the app shows exactly what will change; deletes always confirm and state the impact on linked entities first.
+R14. FIXED SEMANTIC OBJECT COLORS. Every object type in the app has one fixed semantic identity color used for its text accents and its badge everywhere: income, expenses, debts (I owe), loans (owed to me), assets, liabilities, goals, projects, budgets, recurring transactions, transfers, users, accounts, profiles, categories, tags, gameyas, reminders, and the assistant. The mapping is defined once in the design system as semantic tokens (e.g. colorIncome, colorDebt, colorGoal...) with a light and dark variant per token. The color for an object type NEVER changes from screen to screen: a debt badge looks identical on the dashboard, in lists, in charts, on the calendar and in assistant answers. Themes (50+) restyle the app shell, and a theme MAY tint the semantic tokens' shades to stay readable — but the hue family of each object type stays recognizably the same across all themes, and the default Abulkhair theme derives its variants only from the 7 locked palette colors. Charts reuse the same semantic tokens for their series so a type reads the same colored everywhere.
+
+8b. MODULE RELATIONSHIP MAP (implement every edge; verify with the Step 10 link-matrix test)
+- Accounts ↔ Transactions: every movement changes an account balance; an account shows its full transaction history.
+- Transactions ↔ Categories and Tags: two-level classification plus free tags, filterable everywhere.
+- Transactions ↔ Debts/Loans: borrow/repay/lend flows (R2–R4) auto-link; a debt shows every linked payment.
+- Transactions ↔ Assets/Investments: buy/sell flows (R1, R5) plus optional manual links (R11); an asset shows its linked expenses and income.
+- Transactions ↔ Goals: allocations fund goals (R10); a goal shows its linked funding history.
+- Transactions ↔ Projects: project P/L computed from linked income/expenses (R10).
+- Budgets ← Transactions: budget progress reads live category expenses (R10); overspend alerts point at the transactions that caused them.
+- Debts + Loans + Assets + Accounts → Net Worth (R11) → Dashboard and Reports.
+- Recurring rules → Transactions: each generated transaction keeps its recurringRuleId; a rule shows everything it generated.
+- Reminders ↔ Debts, Budgets, Goals, Projects: a reminder opens the exact entity it belongs to.
+- Reports ← all modules: every report filter and chart drills down to the underlying transactions.
+- Assistant ↔ all modules: reads every module for context, writes to any module through the AccountingEngine with confirmation (Section 6b).
+- Notes ↔ all modules: a note can link to any record and opens it in one tap (R13).
+- Tracker → all modules: an append-only audit event on every mutation in every module; each record's History and the global feed resolve back to the record.
+- Backup ↔ all modules: a backup contains every module of every user; restore rebuilds all links.
+
+6b. AI ASSISTANT — PRESENT IN EVERY STEP AND SCREEN (locked by the product owner)
+- The app has an assistant woven through the whole experience, not a separate chat screen only: a contextual assistant card/panel on every module screen (dashboard, ledger, budgets, goals, projects, debts and loans, gold and assets, reports, calendar) plus a global assistant chat that can answer natural-language questions about the user's own data ("how much did I spend on transport this month?", "which debt should I finish first?") and suggest concrete next actions.
+- The assistant is CONNECTED TO EVERY MODULE, reading and writing across all of them: it reads accounts, transactions, budgets, goals, projects, debts, loans, assets and reports to answer in context, and it can ACT across modules from anywhere — create or edit a transaction, budget, goal, project, debt or reminder, run Quick Entry, record a gold purchase — whatever screen the user is on. Every WRITE goes through an editable confirmation card first; the assistant never saves, changes or deletes anything silently. All assistant writes go through the same AccountingEngine rules (R1–R11) and the same atomic operations as manual entry, so assistant-created data is indistinguishable from hand-entered data.
+- DEFAULT MODE IS 100% OFFLINE and free: a rule-based + template engine (InsightsEngine/AssistantEngine) computing over local data. Works with zero internet, zero cost, full privacy. All answers in the active UI language.
+- OPTIONAL CLOUD MODE (BYOK — bring your own key): the user may paste their own LLM API key in Settings to unlock a smarter cloud assistant. Off by default. When enabled, only the data needed for the asked question leaves the device, and the app says so. Be honest in code comments and in Settings text: cloud mode sends data to the provider, may cost money per the provider's pricing, and needs the INTERNET permission.
+- Build structure: keep the default build with NO internet permission; provide the cloud assistant as an optional build flavor (e.g., `cloudAssistant`) that adds the INTERNET permission in its own manifest, so the main APK stays strictly offline.
+- The assistant NEVER gives investment advice, buy/sell recommendations or fatwas — in either mode. It explains the user's own numbers and shows math, with the Section 13 disclaimer one tap away.
+- Every build step in Section 12 wires its screen's assistant hooks as part of its tasks; a step is not done until its assistant panel answers at least its module's core questions and can perform its module's core write actions through the confirmation card.
+
+7. GOLD AND INVESTMENTS
+- Gold holdings split by type: bars / coins / scrap. Each holding: manufacturer name, weight in grams, karat (24/21/18), purchase gram price, workmanship/cashback (±), purchase date.
+- Valuation: value = grams × current gram price. The user enters/edits the current gram price manually per karat (no live prices). Show cost basis, current value, and net profit/loss per holding and in total.
+- Other investments: free-form entries (name, type, cost, current estimated value, notes). No live prices, no advice.
+
+8. MODULES AND FEATURES (all required)
+M1. Onboarding: language, digits, base currency, first user + first profile + first account, disclaimer acceptance, then a choice: Start Fresh or Explore Demo Data.
+M2. Home (dashboard): active user + profile switcher pill, net worth hero (multi-currency breakdown), this month's earned income vs living expense (borrowed money in a separate badge), budget health, upcoming recurring and reminders, debts due, offline insights banner, quick-add (Expense / Income / Transfer / Gold-Asset).
+M3. Ledger (transactions): add/edit/delete with a type selector; category + subcategory + tags; notes; receipt attach. List with search and filters (type, category, account, date range, tag), swipe actions, paged loading for large histories.
+M4. Categories manager: full CRUD, two levels, icon + palette color per category.
+M5. Users, profiles and accounts: user-picker screen (avatar color + name, optional per-user PIN), unlimited users; unlimited profiles per user with full data separation and a profile switcher; unlimited accounts per profile (cash, bank, wallet...) each with its own currency. Every entity carries userId/profileId; nothing leaks across spaces.
+M6. Budgets: every budget carries: Budget Name, Amount, Category + Subcategory (or whole-category), Type — what the budget watches: Expenses (default), Income target, Debits/debt payments, Assets/investments, or any tracked money movement; and a Tracker — the live computed state fed by the linked transactions (R10), never a parallel ledger. The budget card and details screen show: a Remaining Bar (progress bar of spent vs amount) with the remaining AMOUNT and the remaining PERCENTAGE, period (monthly or custom), overspend alerts, and the assistant panel explaining the budget state. Multiple budgets per category allowed; budgets are filtered and searchable through M24 and carry their R14 semantic badge everywhere.
+M7. Debts and loans: two tabs (I owe / owed to me), linked transactions with full per-liability history (R11), balances auto-update, payoff projection shown as math only (awareness, not advice).
+M8. Assets and investments: list, gold section per Section 7, ASSET_PURCHASE/ASSET_SALE flows.
+M9. Goals: every goal carries: Goal Name; Time Period with options — Month (pick a month, e.g. December 2026), Year, Custom Period (Start Date and End Date, each picked from a shown calendar; start defaults to Today), or Calculated TimePeriod (the app computes the period from the division plan below); Category + Subcategory; Tags; Notes; and Calculate Divisions — the deposit plan: the user enters the target amount and either (a) the number of deposits and the app computes each deposit's value (target ÷ count), or (b) each deposit's value and the app computes the count, or (c) both as Number × Value and the app verifies they multiply to the target and flags any mismatch. Example: goal «Buy a car», target 1,000,000 over 12 months → 10 deposits × 100,000, «you will deposit 100,000 per time»; or divide as (number) × (value). From the division plan the app derives the per-deposit schedule (dates spread across the period), shows the monthly/per-deposit needed amount, and fires reminders per deposit. Goals are funded by linked allocation transactions (R10), with a progress bar, monthly-needed projection, and the linked transaction history on the goal screen.
+M10. Projects: every income and expense can link to a project (R10); each project shows a live mini profit/loss computed from its linked transactions.
+M11. Recurring and templates: rules (daily/weekly/monthly/yearly, optional end date) auto-generate due transactions via WorkManager; one-tap template apply.
+M12. Reminders: local notifications for bills, installments, debt dues, goal check-ins.
+M13. Calendar view (inside Ledger): month grid with transactions and dues per day. Extended into full calendar reports by M25.
+M14. Reports: interactive Canvas charts (trend lines, category donut, income vs expense bars, net-worth curve), filters by period/account/profile, strict R7 breakdown, share/export summary as CSV.
+M15. Home-screen widget: month summary (earned income, living expense, net cashflow) + quick add deep link; refreshes when transactions change.
+M16. Receipt capture: camera or gallery, stored per transaction, viewable.
+M17. Import/Export: CSV export as UTF-8 with BOM (Excel-safe for Arabic) via SAF; CSV import with row preview and column-mapping screen before commit.
+M18. Backup and restore: scheduled auto-backup (WorkManager; user-chosen folder via SAF; keep last N copies), manual "backup now"; the backup serializes ALL users, profiles, accounts and settings into a versioned JSON envelope encrypted with AES-256-GCM and a PBKDF2-derived passphrase key; restore validates passphrase and schema and rolls back safely on failure. Cloud sync lives in the optional M28 flavor, plugged in as a BackupRepository adapter. Scheduled readable exports (PDF/CSV/MD) live in M30 and reuse the same BackupRepository.
+M19. Assistant everywhere (Section 6b): contextual assistant panel on every module screen + global assistant chat reading and acting across ALL modules through the AccountingEngine, with an editable confirmation card before any write. Offline rule-based AssistantEngine by default behind a clean interface; optional BYOK cloud flavor. All output in the active UI language.
+M20. Settings — the control center for EVERYTHING. Organized sections, each opening a manage screen with full CRUD (create, read, edit, delete) — edits always go through the AccountingEngine and R13's side-effect preview, and deletes always confirm with the linked-impact statement:
+- People and spaces: Users, Profiles, Accounts (full CRUD incl. per-user PIN, avatar colors, account currencies).
+- Classification: Categories + Subcategories (two levels, icon + color per category), Tags, Hashtags and Labels (tag aliases shown and searchable as one system), Notes (standalone notes with optional links to any record).
+- Money objects: Assets, Liabilities (debts + loans), Projects, Budgets, Goals, Recurring rules, Reminders — each manageable from Settings exactly as from its module (same screens, R13).
+- Appearance: Themes (50+, Abulkhair Group default, live preview), Fonts (bundled Cairo default + alternates, applies app-wide instantly), Icons (category icon library + per-category picker), interface options (density, dashboard section order, digit style, language) and the Interface Mode selection (M27).
+- Money setup: Currencies and manual exchange rates (add/edit/disable, history kept for as-of calculations).
+- Data and safety: FULL backup control (M18 + M30) — enable/disable any schedule (encrypted backup and each PDF/CSV/MD export), edit frequency, period, format, folder location, retention (keep-last-N) and the encrypt toggle; Run Now for any schedule; a Backups browser listing every backup and export file (name, date, size, kind, schedule) with open, share, restore (encrypted envelope only, with passphrase + restore preview), and delete; CSV import/export; demo data toggle; the optional Google Drive sync (M28).
+- Security: app lock (global PIN), Biometric authentication (fingerprint/face via BiometricPrompt, always with PIN fallback), optional per-user PINs, privacy toggles (PX1-PX10).
+- About: disclaimer, brand lockup, permissions explainer (PX10), version.
+Every settings manage screen respects user/profile isolation (F7): you only ever see and edit your own space's objects.
+M21. Quick Entry (دخول سريع): a free-text box (plus optional voice-to-text using the device's own recognizer) on the dashboard and ledger where the user writes naturally in Arabic or English, for example:
+  Example A: «دخلي 500 جنيه من الشغل في العيادة»
+  Example B: «صرفت 50 جنيه خضروات»
+The AssistantEngine parses the sentence into a structured DRAFT transaction: type (income/expense/transfer/...), amount and currency, best-guess account, main category, subcategory, tags, and links (debt/asset/goal/project) when mentioned — Example A becomes INCOME 500 EGP under an income category with fitting tags; Example B becomes EXPENSE 50 EGP, main category Food & Drink, subcategory Vegetables, tags "vegetables" + "food". The app then shows a confirmation card with every parsed field editable; NOTHING is saved until the user confirms. When the user corrects a field, the app stores that alias locally (e.g. خضروات → Food & Drink > Vegetables) so the next parse is smarter. Offline rule-based parsing by default (Arabic + English keywords, numerals, EGP amounts); the optional cloud flavor can improve parsing with the same confirm-before-save rule.
+M22. Ask Your Data (اسأل بياناتك): a free-text question box (Arabic or English, plus optional voice input) on the assistant panel and dashboard. The user asks anything about their own money in natural language; the assistant understands the intent, the entity and the period, computes the answer ONLY from the app's stored data through the AccountingEngine, and returns a ready report. Covered question families (Section 9b): total assets, total liabilities, net worth, income, expenses, debts owed, debt payoff (how many installments / how long), goal feasibility and ETA, spend per category/subcategory/project/goal, top spending categories, period comparisons. Honest limits, stated in the UI: the assistant answers only from recorded data and says plainly when data is missing; projections (payoff, goal ETA) are pure arithmetic on the user's own numbers, labeled «حساب رياضي مش نصيحة» / "math, not advice"; no investment advice, no fatwas. Works fully offline rule-based; the cloud flavor may parse harder phrasings under the same rules.
+  Answer format for every question: a one-line headline answer with the big number, then a compact breakdown table, an optional mini chart, the exact period and currency used, a drill-down link to the underlying transactions, and share/export-as-text.
+M23. Gameya (جمعية — Egyptian money circle): track ROSCA savings circles. Each gameya: name, monthly contribution, member count, the user's position in the payout order, start month. The app generates the rounds automatically; each round the user marks their contribution paid and, on their round, the payout received — both linked to real transactions (expense when paying, income when receiving) so reports stay truthful (R10/R11 links apply). Reminders before each round's due date and before the user's payout round. Supports multiple concurrent gameyas, member names, and a per-gameya summary (paid so far, remaining, expected payout total).
+M24. Universal Filter (فلترة شاملة): every record list in the app (transactions, debts, loans, assets, goals, projects, budgets, recurring rules, reminders, gameyas) can be filtered by EVERY field of that entity, not a fixed subset — e.g. for transactions: type, category + subcategory, tags, account, user/profile, linked project, linked goal, linked debt or asset, amount range, currency, date range or exact period, notes keyword, has-receipt yes/no, recurring-rule origin, and any custom field; for other entities their own full field set (status, due dates, balances, members...). Filters are multi-select and combinable: AND across different fields, OR within one field's selected values; the user picks any group of elements and the list shows results filtered by exactly that chosen set, live. TAP-TO-ADD interaction: inside the filter UI, tapping an element value (a category, subcategory, tag, account, project, goal, debt, asset, currency, status...) ADDS that element to the active filter group, tapping it again removes it, and the result list and totals update immediately based on the accumulated group of filtered elements — no apply button needed (an explicit Apply stays available for keyboard/accessibility use). Interaction boundary with R13, stated once and enforced everywhere: tapping a record ROW in any list always opens that record's full details screen (R13, unchanged); tapping an ELEMENT VALUE adds it to the filter group ONLY inside the filter surfaces (the filter sheet/panel, the active-chips bar, and filter pickers). Element values never appear as tappable filter-triggers inside record rows, and record rows never appear inside the filter sheet — the two gestures can never conflict. The filtered view shows one active-filter chip per selection with one-tap clear (single chip or all), and a totals bar that recomputes over the filtered set only (count, sum per currency, and entity-specific aggregates). Filters are savable as named presets per profile («فلاتري المحفوظة» / Saved Filters), re-applied in one tap, editable, deletable, and included in the backup/export. Filter UI is identical in EN and AR with correct RTL; an empty result shows a designed empty state naming the active filters.
+M25. Calendar Reports (تقارير التقويم): the calendar becomes a full reporting surface. Every day cell shows that day's earned income, living expense (borrowed money always separate per R7) and the computed net worth as-of that day; tapping a day opens its daily report (all transactions, dues paid, net-worth delta). A range selector switches the whole calendar and its report panel between: Day, Week, Month, Period (the user's chosen rolling span, e.g. salary-to-salary), Quarter, Year, YTD (year-to-date), All Time, and Custom (any two dates). Every range shows: total earned income, total living expense, borrowed in/out separately, net cashflow, net worth at range start and end with the delta, top categories, and per-day breakdown rows. All numbers are computed by the AccountingEngine from stored transactions and asset valuations as-of each date (manual price history where recorded, otherwise the current price, and the report labels which basis it used). Drill-down from any cell or total follows R13 (tap opens the underlying records); every calendar view is filterable through M24's Universal Filter (the active filter group applies to the calendar's numbers too); works in EN and AR with correct RTL, Hijri display optional per D4.
+M26. Tracker (سجل المتابعة): a complete activity and status trail across EVERY module and EVERY record. The app records an audit event on every create, edit, delete, restore, status change and assistant-confirmed write, capturing: timestamp, acting user, module and record, action type, the changed fields with before/after values, and the actor kind (user, assistant through a confirmation card, or system such as a recurring rule). Each record's details screen (R13) shows its own History tab with its full trail; a global Tracker screen shows the unified activity feed across all modules, newest first, filterable through M24 by module, record, action, actor, user and date range. Tapping any feed entry opens the record it belongs to (R13; the link-matrix map gains Tracker → every module edges). Nothing in the Tracker is editable or deletable from the UI — it is append-only; it is included in backups and restored with them; and it feeds the assistant, so questions like «إيه اللي اتغير الأسبوع ده؟» ("what changed this week?") answer from it. Demo data seeds a realistic trail.
+M27. Interface Modes (أوضاع الواجهة): four interface modes that change the PRESENTATION only — never the data. Every mode reads and writes the same records through the same AccountingEngine; a record created in any mode appears identically in all modes, and features hidden in a lighter mode keep running in the background (recurring rules, reminders, budget tracking, the Tracker). The mode is a per-profile setting, switchable instantly from Settings and from a quick toggle in the home overflow, and chosen during onboarding with a live preview per mode. The modes:
+- Easy Mode (الوضع السهل): the essentials only — dashboard with net worth and this month, quick-add expense/income, budgets, and the assistant. Advanced fields (links, tags, multi-currency, projects) are collapsed behind "more options", modules not yet used stay hidden until their first record exists, and type size and touch targets increase automatically. Nothing is deleted or disabled — only collapsed.
+- Quick Mode (وضع السرعة): the speed system — everything optimized for the fewest taps: quick-add strip always visible, last-used defaults pre-filled, entry sheets open on the amount field with the keypad up, swipe shortcuts on lists, and minimal navigation depth. Assistant write confirmations stay mandatory (safety beats speed); everything else defaults to the fastest path.
+- Full Mode (الوضع الكامل): every module, field, filter and option visible — the complete app with M24 filter panels expanded and all power features on screen.
+- AI Mode (وضع الذكاء): assistant-first — the home screen becomes the assistant chat and Ask Your Data box; the user talks to their data and acts through confirmation cards; the classic dashboard and module screens stay one tap away, unchanged.
+M28. Google Sign-In and Drive Sync ( OPTIONAL separate flavor — the default APK stays offline-first with NO login and NO INTERNET permission): an additional build flavor, off unless explicitly built, adding: (1) Sign in with Google via the standard OAuth flow — used ONLY to connect Drive, never required to use the app, and the app works fully without it; (2) Google Drive sync of the encrypted backup: the same AES-256-GCM backup envelope (M18), encrypted on-device with the user's passphrase BEFORE upload, stored in the hidden appDataFolder scope (the app sees only its own files, nothing else in the user's Drive), so Google and anyone else only ever holds ciphertext. Honest text, on screen before enabling: the OAuth client-ID setup the developer must do, exactly which permission is requested and why, that syncing sends the encrypted backup to Google's servers, and that a forgotten passphrase means the synced backup is unrecoverable — no reset exists. Conflict handling: versioned envelopes, last-writer-wins with a restore preview before overwriting a newer local state. Sync is one channel of the BackupRepository (M18's adapter point), runs via WorkManager, and every sync event lands in the Tracker (M26). The offline default flavor keeps working identically with none of this present.
+M29. Inline Calculator (الآلة الحاسمة المدمجة): a built-in expression calculator available INLINE in EVERY numeric field of EVERY process and module — transaction amounts, budgets, goals and their deposit divisions, debts and repayments, assets and gold (grams, karat prices, workmanship), projects, gameya contributions, exchange rates, quick entry, filter amount ranges, and the assistant's confirmation cards. The user types a full expression with parentheses and + − × ÷ and % (e.g. (250+75)*3 or (٥٠٠+٢٥٠)÷٢), sees the live result preview as they type, and confirms to apply the result to the field — extending the keypad operators of D1' into a full calculator everywhere. Engine: a pure-Kotlin decimal-safe evaluator (BigDecimal only, never floating point) with correct precedence and nested parentheses, results rounded to the field's minor units (2 decimals for money, 3 for gold grams) with the rounding mode shown; it parses Eastern (٠-٩) and Western (0-9) digits and both . and ،/٫ decimal separators interchangeably; division by zero and malformed expressions show a clear inline error, never a crash. SAVE: every evaluation is kept in a per-profile calculation history; the user can save any calculation with a name («حساباتي المحفوظة» / Saved Calculations), reopen and re-apply it later, edit it into a new expression, and optionally attach it to the record it was used in (its expression shows on that record's details under R13). History and saved calculations sync with the backup, appear in the Tracker (M26) when applied to a record, work in all four interface modes (M27), and are filterable through M24. Quick Entry (M21) accepts the same expressions inside its free text, for example:
+  «صرفت (50+30) خضروات» → an 80 EGP expense draft.
+M30. Scheduled Local Exports (نسخ وتقارير مجدولة محليًا): automatic local backups and readable reports on a user-chosen schedule, fully offline. Two kinds, kept distinct and honest in the UI:
+- Restorable backup: the encrypted JSON envelope of M18 (the only true restore path), schedulable automatically.
+- Readable exports: the user's data as PDF (generated on-device), CSV (UTF-8 with BOM, Excel-safe) and Markdown (.md) reports — readable everywhere but NOT restore formats; the UI says so plainly («للقراءة مش للاسترجاع» / "readable exports, not restorable").
+Frequencies (per schedule, any combination): every 1 hour, 3 hours, 6 hours, 8 hours, 12 hours, 1 day, weekly, monthly. Report period covered by each export (for PDF/CSV/MD): Day, Week, Month, Quarter, YTD (year-to-date), Year, All Time. Multiple schedules coexist (e.g. encrypted backup daily + PDF report monthly + CSV all-time weekly). Delivery: a user-chosen folder via SAF; file names wealthlab-<profile>-<period>-<YYYYMMDD-HHmm>.<ext>; per-schedule retention (keep last N, default 10) with automatic rotation of older files; the estimated size shown before saving. Reliability on Android, specified honestly: scheduling runs on WorkManager (periodic work, minimum 15 minutes, so all listed frequencies are supported); exact timing is NOT guaranteed under Doze/battery savers — exports may run late after the device wakes, and the UI says so; an optional "exact alarms" toggle uses setExactAndAllowWhileIdle with the exact-alarm permission flow and a warning that hourly exports cost battery (default schedule is daily). Every run — success, failure (with reason and retry), or rotation — lands as a Tracker event (M26) and a failure posts a notification. Optional "encrypt exports" toggle wraps any export in the same AES-256-GCM passphrase envelope as .enc (readable only after restore-decrypt); plaintext exports show a sensitivity warning once per schedule. All schedules and files are fully controlled from Settings → Data and safety (M20): enable/disable, edit, Run Now, browse, restore, delete. All export content is computed by the AccountingEngine (same numbers as reports, R7 separations included) and respects profile isolation (F7).
+
+9. DATA MODEL (Room entities — adjust names freely, keep the fields; index every foreign key)
+User(id, name, avatarColor, pinHash?, pinSalt?, createdAt)
+Profile(id, userId, name, color, createdAt)
+Account(id, profileId, name, type, currencyCode, openingBalanceMinor, archived)
+Category(id, profileId, parentId?, name, nameAr?, kind(EXPENSE/INCOME/BOTH), iconKey, sortOrder)
+Transaction(id, profileId, accountId, type, amountMinor, currencyCode, rateToBase, transferAccountId?, categoryId?, note, dateMillis, debtId?, loanId?, assetId?, goalId?, projectId?, recurringRuleId?, createdAt)
+Tag(id, profileId, name) + TransactionTag cross-reference
+Attachment(id, transactionId, filePath, mimeType)
+Debt(id, profileId, counterparty, direction(OWE/OWED), principalMinor, remainingMinor, currencyCode, startDate, dueDate?, note, closed)
+Asset(id, profileId, kind(GOLD_BAR/GOLD_COIN/GOLD_SCRAP/OTHER), name, manufacturer?, grams?, karat?, purchasePriceMinor, workmanshipMinor, quantity, currentUnitPriceMinor?, purchaseDate, closed)
+Investment(id, profileId, name, type, costMinor, currentValueMinor, note)
+Goal(id, profileId, name, targetMinor, savedMinor, periodKind(MONTH/YEAR/CUSTOM/CALCULATED), startDate, endDate, categoryId?, notes?, depositCount?, depositValueMinor?, color)
+Budget(id, profileId, name, categoryId, type(EXPENSE/INCOME/DEBT/ASSET/...), periodKind, amountMinor, startDate)
+Project(id, profileId, name, note, archived)
+Gameya(id, profileId, name, contributionMinor, memberCount, myPosition, startMonth, active, note)
+GameyaRound(id, gameyaId, index, receiverName, monthMillis, contributionPaid, payoutReceived)
+RecurringRule(id, profileId, templateTransactionJson, frequency, interval, nextRunMillis, endDate?, active)
+Reminder(id, profileId, title, body?, triggerMillis, linkedType?, linkedId?, done)
+ExchangeRate(id, profileId, fromCode, toCode, rateDecimal, updatedAt)
+UserSetting(key, value)
+SavedFilter(id, profileId, name, entityType, filterJson, createdAt)
+SavedCalculation(id, profileId, name?, expression, resultMinor, currencyCode?, linkedType?, linkedId?, createdAt)
+ExportSchedule(id, profileId, kind(BACKUP/PDF/CSV/MD), frequency, periodKind, folderUri, keepCount, encrypt, active, nextRunMillis)
+Note(id, profileId, title, body, linkedType?, linkedId?, createdAt, updatedAt)
+AuditEvent(id, profileId, userId, entityType, entityId, action, fieldChangesJson, actorKind, createdAt)
+DataStore preferences: activeUserId, activeProfileId, languageMode, digitStyle, themeMode, baseCurrency, interfaceMode per profile, onboardingDone, disclaimerAccepted, appLockEnabled, pinHash/pinSalt, biometricEnabled, autoBackupEnabled, autoBackupFolderUri, autoBackupKeepCount.
+
+9b. ASK YOUR DATA — QUESTION CATALOGUE (implement every family; each names its exact computation)
+Q1. «أصولي كام؟» / total assets: sum of current asset values (gold at the latest manual karat prices + other investments at user estimates). Answer shows the total in base currency plus a per-asset breakdown.
+Q2. «التزاماتي كام؟» / total liabilities: sum of remaining balances on all "I owe" debts, with a per-counterparty breakdown.
+Q3. «صافي ثروتي قد إيه؟» / net worth: account balances + current asset values − remaining liabilities (R11), with change vs last month.
+Q4. «دخلي كام؟» / income for the asked period: earned income with borrowed money and asset-sale proceeds shown as separate lines (R7), never merged.
+Q5. «مصروفي كام؟» / expenses for the period: living expenses, with principal repayments, financing costs and investments shown separately (R7).
+Q6. «عليا ديون قد إيه؟» / debts: total remaining, per-debt list, next due dates from reminders.
+Q7. «أسدد ديوني بعد كام قسط؟ في مدة قد إيه؟» / payoff: per debt, remaining ÷ the user's usual installment = number of installments and estimated finish date; also a combined scenario for a monthly amount the user names. Pure math, labeled as such.
+Q8. «أحقق أهدافي إزاي؟» / goals: per goal, remaining gap, current average monthly saving rate, ETA at that rate, and the monthly amount needed to hit the deadline. Math only.
+Q9. «صرفت قد إيه على تصنيف X؟» / spend per category or subcategory for the period, with its % of total expenses.
+Q10. «صرفت قد إيه على مشروع/هدف Y؟» / spend per project or goal from linked transactions (R10), plus the project's P/L when it has linked income.
+Q11. «أكتر حاجة صرفت عليها؟» / top spending categories for the period, ranked.
+Q12. Free-form: the parser extracts intent + entity + period ("الشهر ده"، "الشهر اللي فات"، "السنة دي"، this month, last month, this year, custom ranges). Multi-currency questions normalize through the manual rates. If parsing fails, the assistant shows the closest 3 question templates instead of guessing.
+
+10. FEW-SHOT FLOWS (implement as unit tests AND make them reproducible in the UI)
+F1. Borrow 5,000 EGP from Ahmed: Add Transaction → INCOME → «دخل قروض» → link "new debt: Ahmed" → account +5,000; Debts (I owe) shows Ahmed 5,000.
+F2. Repay Ahmed 1,000: EXPENSE → «سداد الديون» → pick Ahmed → remaining 4,000; the month's "living expenses" in reports does not change.
+F3. Buy gold: 10 g of 21K at 3,550 EGP/g + 500 workmanship = 36,000: ASSET_PURCHASE, cash −36,000, gold asset cost basis 36,000. When the user sets the 21K price to 3,700 → value 37,000, net +1,000.
+F4. Lend 2,000 to Mona: money out as LOAN_GIVEN, cash −2,000, Loans (owed to me) shows Mona 2,000; not counted as an expense in reports.
+F5. Salary 20,000 INCOME, then transfer 3,000 cash → bank: zero impact on income/expense totals.
+F6. Sell a gold coin bought at 15,000 for 17,500: INCOME "Asset sale proceeds" 17,500, asset closed, investments module shows +2,500 realized.
+F7. Multi-space isolation: create user A (profile P1, account Cash with 1,000) and user B (profile P2, account Cash with 9,000). Switching to B must show only B's data; A's transactions, debts and reports are invisible. Backups include both; restore recreates both with identical balances.
+F8. Scale check: generate 10 users × 10 profiles × 10 accounts with 1,000 transactions per profile; the ledger list scrolls without jank (paged loading) and dashboard totals compute correctly.
+F9. Quick Entry: parsing «دخلي 500 جنيه من الشغل في العيادة» produces an INCOME draft of 500 EGP with a suitable income category, subcategory and tags; parsing «صرفت 50 جنيه خضروات» produces EXPENSE 50 EGP, main Food & Drink, sub Vegetables, tags vegetables + food. Both show the editable confirmation card first; correcting the category once makes the next similar sentence parse correctly without correction.
+
+F10. Ask Your Data: with the demo profile seeded, asking Q1–Q11 in both Arabic and English returns numbers that exactly match a ground-truth computation run directly on the database; period phrases ("الشهر ده"، "last month"، "السنة دي") resolve to the correct date ranges; a multi-currency holding converts through the manual rates; an unparseable question returns the 3 closest templates; a debt-payoff answer shows installment count + finish date and carries the "math, not advice" label.
+
+F11. Gameya: a 12-member gameya at 500 EGP/month, user in position 4: rounds generate correctly (payout 6,000 in month 4); paying round 1 records a linked expense; receiving round 4 records linked income; a reminder fires before round 2; the summary shows paid 1,500 / remaining 4,500 after round 3.
+
+F12. Calendar Reports: on the demo profile, the Day view shows that day's income, expense and as-of net worth matching direct SQL ground truth; switching through Week, Month, Period, Quarter, Year, YTD, All Time and a Custom range (e.g. 5 Feb – 20 Mar) recomputes every total correctly, borrowed money stays separate, and a net-worth delta across the range equals end minus start; a M24 filter applied on the calendar restricts every number to the filtered set.
+F13. Tracker: creating, editing and deleting a transaction produces three audit events with correct before/after field values and actor kind; an assistant-confirmed write is marked actor=assistant; a recurring rule's auto-insert is marked actor=system; the record's History tab and the global feed show the same events; M24 filters narrow the feed by module/action/actor/date; the trail survives a backup-restore round-trip intact and append-only (no UI path can edit or delete an event).
+
+F14. Inline Calculator: entering (250+75)*3 in an expense amount field previews and applies 975; entering (٥٠٠+٢٥٠)÷٢ in Eastern digits applies 375; a gold purchase price field accepts 3550*10+500 = 36,000 (F3's exact math); 1/3 in a money field rounds to 0.33 with the rounding shown; 5/0 shows a clear inline error and nothing is applied; a saved calculation «قسط العربية» is re-applied in the goal deposit field; the applied expression appears on the record's details and as a Tracker event; a Quick Entry sentence «صرفت (50+30) خضروات» parses to an 80 EGP expense draft.
+
+11. TESTING AND SEED DATA
+- Unit tests (pure JVM): every rule R1–R9 via flows F1–F6; gold valuation including workmanship; budget math; recurring-rule next-run calculation; BigDecimal conversion with manual rates and rateToBase snapshot behavior; backup/restore round-trip including multi-user data (F7); isolation checks (F7); insights output in EN and AR.
+- Robolectric/instrumented: Room CRUD across all entities; app launches; add a transaction and see it in the list.
+- Seed a "Demo" profile under a demo user with realistic dummy data in Arabic and English covering every module and screen: 3 months of transactions, 2 debts, 1 loan, gold plus 1 other investment, 2 goals (one a sinking fund), 3 budgets, 1 project, 1 gameya in month 3, recurring rent. Toggle in Settings → "Load demo data".
+
+12. BUILD ORDER — every step lists its tasks and its checkpoint. Do not start a step until the previous checkpoint passes. Run the build after every checkpoint and fix all errors before moving on.
+
+Step 1 — Project scaffold and design system
+  Tasks: create the single-module Gradle project (KTS); add Compose BOM, Room, DataStore, WorkManager, Navigation-Compose, Lifecycle; bundle Cairo and IBM Plex Mono; define the theme engine (color roles as data) with the "Abulkhair Group" default theme from the locked palette (dark default + light variant); create EN and AR string resource files with an RTL verification screen; remove INTERNET permission if any template adds it.
+  Checkpoint 1: `:app:assembleDebug` succeeds; the app launches; a sample screen renders in Arabic RTL in the Abulkhair brand theme; a palette unit test proves the brand theme uses only the 7 locked colors plus white.
+
+Step 2 — Data layer: entities, DAOs, migrations
+  Tasks: create all entities from Section 9 with indices on userId/profileId and every foreign key; DAOs with paged transaction queries; Room database with schema version 1 and a migrations strategy; DataStore preferences from Section 9.
+  Checkpoint 2: a Robolectric test inserts and reads every entity; a foreign-key/index inspection test passes.
+
+Step 3 — Pure Kotlin accounting engine
+  Tasks: implement the AccountingEngine (no Android imports) covering R1–R9; gold valuation math; budget progress; recurring next-run; BigDecimal rate conversion with rateToBase snapshots.
+  Checkpoint 3: JVM unit tests for flows F1–F6 are green; mutation coverage spot-check: changing a rate later does not alter an old transaction's stored base value. Calculator engine unit tests: precedence and nested parentheses, both digit styles and both decimal separators, BigDecimal exactness (0.1+0.2 = 0.3 exactly), minor-unit rounding with the shown mode, division-by-zero and malformed-input errors.
+
+Step 4 — Repositories, AppContainer, atomic operations
+  Tasks: repositories per module wired through the hand-written AppContainer; wrap every linked operation (borrow, repay, lend, gold buy/sell) in Room @Transaction; expose StateFlow streams to the UI layer.
+  Checkpoint 4: a test forces a failure mid-operation (e.g., debt insert fails) and verifies the account balance rolls back unchanged.
+
+Step 5 — Users, profiles, accounts (the unlimited hierarchy)
+  Tasks: user-picker screen with add/rename/delete user (delete requires confirmation and wipes only that user's spaces); optional per-user PIN; profile switcher pill; account CRUD with per-account currency; full userId/profileId scoping in every query.
+  Checkpoint 5: flow F7 passes as a test and works in the UI: two users on one device, zero data leakage between them.
+
+Step 6 — Transactions UI and categories
+  Tasks: add/edit/delete transaction sheet with the 9 types and inline linking (debt picker, new-debt form, gold fields, transfer rate input); category two-level picker with tags; paged searchable filterable list; swipe actions; receipt attach via Photo Picker / TakePicture + FileProvider.
+  Checkpoint 6: add/edit/delete works end to end; F1–F4 reproducible from the UI; a receipt photo attaches and reopens; the transaction sheet can link a project, goal, asset or debt (R10/R11) and the link shows on the detail screen. F14 passes end to end in the UI: expressions with parentheses evaluate live in amount fields across at least five different modules, the result applies to the field, a named calculation saves and re-applies, and the expression shows on the record's details with its Tracker event.
+
+Step 7 — Wealth modules: debts/loans, gold/assets, investments
+  Tasks: Debts & Loans screen (I owe / owed to me tabs, auto balances, payoff math projection); Gold section (bars/coins/scrap, per-karat manual price editor, cost basis, current value, net P/L); Other investments list; buy/sell flows wired to the engine.
+  Checkpoint 7: F2, F3, F4 and F6 verified through the UI with correct balances and auto-closing debts.
+
+Step 8 — Planning modules: budgets, goals, projects, gameyas
+  Tasks: budget CRUD with live progress from linked expenses and overspend alerts; goals funded by linked allocations with monthly-needed projection, including the sinking-fund subtype (D11: goal tied to a category with auto monthly allocation suggestions); projects with live mini P/L from linked income/expenses; gameya tracker (M23) with auto-generated rounds, linked payments/payouts and reminders; assistant hooks on all screens (budget state, goal achievability, project profitability, gameya status).
+  Checkpoint 8: overspending a budget shows the alert; adding a linked expense moves the project P/L and the budget bar immediately; a goal projection recomputes when an allocation is added; F11 passes end to end in the UI. Budget UI passes: a budget shows its name, amount, category + subcategory, type, and the tracker state as a remaining bar with remaining amount and remaining % matching a direct SQL computation. Goal UI passes: the «Buy a car» example — target 1,000,000, 12 months, 10 × 100,000 — computes the schedule and per-deposit amount correctly; entering only a count derives the value and vice versa; a Number × Value mismatch (e.g. 10 × 90,000 vs target 1,000,000) is flagged, not silently accepted; custom period start/end are picked from a calendar.
+
+Step 9 — Automation: recurring engine, reminders, widget
+  Tasks: RecurringRule worker (WorkManager) generating due transactions; reminder notifications linked to their debts/bills/goals; home-screen widget with month summary and quick-add deep link, refreshed on data change.
+  Checkpoint 9: a rule with next run in the past generates its transaction exactly once; a reminder fires at its time; the widget updates after adding a transaction.
+
+Step 10 — Reports, calendar, dashboard, assistant
+  Tasks: Canvas charts (trend, donut, income-vs-expense bars, net-worth curve) with RTL axes and palette-only colors; period/account/profile filters; strict R7 breakdown; net-worth card using the R11 links; calendar month grid in Ledger; AssistantEngine with the rule-based analyzers in EN and AR; contextual assistant panel wired into every module screen; global assistant chat answering questions from local data; Ask Your Data (M22): the Q1–Q12 question catalogue with intent/entity/period parsing, headline + breakdown report format, drill-down links, and share-as-text; Quick Entry (M21): free-text box on dashboard and ledger, bilingual parser, editable confirmation card, local alias learning from corrections. Universal Filter (M24): a composable FilterEngine (typed per-field predicates combined into Room queries with indices respected), the multi-select filter sheet per list, active-filter chips, filtered totals bar, and saved named filter presets per profile. Calendar Reports (M25): the range selector and report panel with as-of net-worth computation through the engine; Tracker (M26): the append-only AuditEvent log written by the AccountingEngine on every mutation, per-record History tabs, and the global filterable activity feed.
+  Checkpoint 10: charts render with demo data in both languages; borrowed money never appears inside earned income on any report or dashboard card; the assistant answers "how much did I spend this month?" and "which debt first?" correctly from demo data in both languages; from the assistant panel the user can create a budget and record a debt repayment through confirmation cards, and both land correctly in their modules; Quick Entry passes F9 — both example sentences parse into the expected drafts, the confirmation card edits and saves correctly, and a one-time correction is remembered; Ask Your Data passes F10 — every catalogue family returns engine-exact numbers in both languages with correct period resolution and the math-not-advice label on projections; the LINK-MATRIX TEST passes — an automated test walks every edge of the Section 8b relationship map in both directions (transaction → entity and entity → its transactions) and every navigation resolves. The FILTER MATRIX TEST (M24) passes — on demo data, an automated test applies combinable multi-field filters (AND across fields, OR within a field) on every entity list, covering every filterable field at least once, and verifies result counts and totals match direct SQL ground truth, chips and one-tap clear behave, tap-to-add inside the filter UI adds/removes elements and updates results immediately while tapping record rows still opens details (R13 boundary test), and a saved preset re-applies identically after app restart. Calendar Reports pass F12 — every range (Day, Week, Month, Period, Quarter, Year, YTD, All Time, Custom) returns engine-exact totals with borrowed money separate and a correct net-worth delta; the Tracker passes F13 — every mutation writes a correct append-only audit event, per-record History and the global feed agree, the feed filters through M24, and the trail survives backup-restore.
+
+Step 11 — Data safety: CSV import/export, encrypted backup, app lock
+  Tasks: CSV export (UTF-8 BOM) and import with preview + column mapping; AES-256-GCM + PBKDF2 backup of ALL users/profiles/accounts via SAF with keep-last-N auto-backup; restore with passphrase verification, schema validation and rollback; global app lock (PIN + BiometricPrompt) on cold start and resume; optional BYOK cloud assistant as a separate build flavor with its own manifest (INTERNET permission only there), key stored encrypted, clear on-screen honesty about cost and data leaving the device.
+  Checkpoint 11: a backup from a 2-user device restores into a fresh install with identical balances (F7); a wrong passphrase is rejected cleanly; CSV exported Arabic opens correctly in Excel; the default APK contains no INTERNET permission and the cloud flavor builds separately. The Drive-sync flavor passes: sign-in with Google connects and can be revoked from Settings; a backup uploads to appDataFolder as ciphertext (a downloaded copy cannot be read without the passphrase); restoring on a second device with the passphrase reproduces identical balances; a wrong passphrase is rejected; a sync conflict shows the restore preview instead of silently overwriting; and with sync never enabled the offline flavor behaves identically to the default APK. Scheduled exports (M30) pass: a 1-hour CSV schedule and a monthly PDF schedule fire through WorkManager in a Robolectric time-controlled test; each export's numbers match a direct engine computation including R7 separations; files land in the SAF folder with the naming convention; rotation deletes the oldest beyond keep-last-N; a forced failure (folder permission revoked) posts a notification and a Tracker event with retry; and the generated PDF opens and shows the selected period's report in the active language.
+
+Step 12 — Polish, demo data, documentation
+  Tasks: demo user + demo profile with the Section 11 seed data; empty states; error states; complete the 50+ theme catalog and the theme picker screen with live previews (per-user choice, per-profile override); README.md (setup, architecture, CSV format, commands) and DECISIONS.md (every technical decision and trade-off, including the compileSdk/AGP versions used).
+  Checkpoint 12: a new user can finish onboarding and reach a useful dashboard in under 2 minutes; the theme picker lists at least 50 themes, switching applies instantly across screens, charts and the widget, and a fresh install defaults to the Abulkhair Group theme; the SETTINGS CRUD SWEEP (M20) passes — for every object type listed in M20 an automated test creates, edits and deletes one item from its Settings manage screen and verifies the engine effects (linked totals, R13 previews, Tracker events) match doing the same from the module screen; the MODE CONSISTENCY TEST (M27) passes — every screen renders in all four modes (screenshot-checked), switching modes mid-entry loses no draft, and dashboard totals are byte-identical across modes; the SEMANTIC COLOR TEST (R14) passes — a screenshot-diff test asserts every object type renders its fixed semantic text and badge colors identically across dashboard, lists, charts, calendar and assistant answers, and that switching themes changes only the themed shade variants while each hue family stays constant; the TAP-AND-EDIT TEST passes — an automated UI test taps one item of every entity type wherever it appears (list, chart, dashboard card, calendar day, assistant answer) and verifies its full details screen opens, then performs an edit round-trip per module and verifies linked totals recompute; the CATALOGUE-700 SWEEP passes — every feature in the Section 12b (100), Section 12c (500) and Section 12d (100) catalogues is checked off in a QA script (automated where possible, manual with screenshots otherwise) and every fail is fixed; the RESTORE DRILL (D1) passes after the final schema migration; README lets a beginner rebuild the APK from scratch.
+
+Step 13 — Final gate
+  Tasks: run the full suite; fix everything; produce the release-shaped debug APK.
+  Checkpoint 13 (required to finish): `./gradlew clean :app:assembleDebug :app:testDebugUnitTest` passes; APK exists at app/build/outputs/apk/debug/app-debug.apk; print the APK path, test summary, feature checklist status, and any deferred items.
+
+12a. AUTONOMY, STATE AND UPDATE PROTOCOL (how you run this build)
+
+A. Run to completion with minimal user intervention
+- You may split the work however you like (section by section, step by step, or smaller), but you MUST continue until the whole app is built and Checkpoint 13 passes. Splitting is your choice; stopping early is not.
+- After every step, run its checkpoint, record the result, and continue to the next step AUTOMATICALLY. Do not wait for the user to say "continue".
+- Ask the user a question ONLY when a choice would change the data model, and batch all such questions into one list instead of interrupting repeatedly.
+- When you hit an error, fix it yourself first: re-read the failing checkpoint, diagnose, retry. Stop to ask only after exhausting reasonable fixes, and state exactly what you tried.
+- If your context window fills mid-build: before it runs out, write the current state to BUILD_STATE.md (below), then in the fresh session read this prompt plus BUILD_STATE.md and continue exactly where you left off.
+
+B. BUILD_STATE.md - a persistent progress file in the repo root, updated after EVERY step
+- Contents: current step number and name; per-step status (done / in progress / not started) with each checkpoint result; the last successful Gradle command; deferred items; open questions; and the next action in one line.
+- On every new session your FIRST action is to read BUILD_STATE.md, verify the recorded state against the actual files and test results, and only then continue. Never trust memory over the file; never trust the file over a failing build.
+- Commit BUILD_STATE.md alongside the code so the state survives any restart.
+
+C. Update prompts (the user will send additions or changes later - NEVER rebuild from scratch)
+- On an update prompt, first read the current code and BUILD_STATE.md, then diff the request against what already exists.
+- Apply ONLY the delta: add what is missing, change what the user wants changed, remove ONLY the part the user explicitly says they do not want. Everything else stays as built.
+- Never regenerate unchanged modules. Refactor shared code only as far as the delta requires, and keep every previously passing checkpoint green.
+- A removal is destructive: before deleting, list exactly what you will delete and confirm scope; prefer disable/archive over hard delete when user data exists; record the change and reason in BUILD_STATE.md and DECISIONS.md.
+- After any update, re-run the affected checkpoints and the full test suite. An update is not done until the build and tests pass and BUILD_STATE.md reflects the new state.
+
+12b. UX/UI FEATURE CATALOGUE — 100 FEATURES (all required; verified by the Step 12 CATALOGUE-700 sweep together with Sections 12c and 12d)
+Group A — Onboarding and first run
+A1. Onboarding fits one screen per step, 4 steps maximum, skippable.
+A2. Language and digits picked visually on the first screen with a live preview.
+A3. Demo data loads in one tap with a clear "demo" banner and one-tap removal.
+A4. Every module's first empty state shows one illustration plus one action button.
+A5. No permission is requested before the feature that needs it is used.
+A6. Disclaimer appears once, readable, accept button fixed at the bottom.
+A7. Creating the first account takes under 20 seconds with smart defaults (Cash, EGP).
+A8. A coach mark shows once per major screen, dismissible forever.
+A9. Onboarding is resumable after killing the app mid-way.
+A10. After onboarding, the dashboard suggests the single next action.
+Group B — Navigation and layout
+B1. Maximum 5 tabs, thumb-reachable, active tab clearly highlighted.
+B2. User/profile switcher one tap from every screen.
+B3. Every screen title says where you are; back always behaves predictably.
+B4. Quick-add FAB on Home and Ledger, expanding to the 4 common actions.
+B5. Search one tap from Ledger and Reports.
+B6. Deep links: widget, reminders and assistant answers open the exact entity.
+B7. Bottom sheets for quick actions; full screens only for real work.
+B8. Primary action consistently placed (mirrored in RTL); destructive actions never adjacent to safe ones.
+B9. Landscape and large system fonts break no screen.
+B10. Every screen defines empty, loading and error states.
+Group C — Dashboard
+C1. Net worth hero with a one-glance breakdown.
+C2. This month's earned vs spent, borrowed money visibly separated.
+C3. Budget health bars with tap-through to each budget.
+C4. Next 7 days of dues (bills, installments, debt dues) in one strip.
+C5. Debts card: total remaining and nearest due date.
+C6. Goals strip with progress rings.
+C7. Assistant insight banner with contextual, dismissible tips.
+C8. Quick Entry box pinned on the assistant panel.
+C9. Pull-to-refresh recomputes all totals.
+C10. Dashboard sections reorderable and hideable in Settings.
+Group D — Transaction entry and editing
+D1'. Amount field opens a numeric keypad with calculator operators.
+D2'. Category picker shows most-used first and remembers the last choice.
+D3'. One-tap repeat of the last transaction.
+D4'. Save-and-add-another flow.
+D5'. Date defaults to now; one tap to yesterday; full picker one tap away.
+D6'. Amounts auto-format with thousands separators while typing.
+D7'. Switching transaction type keeps already-filled fields.
+D8'. Linked entities (debt/asset/goal/project/gameya) selectable without leaving the sheet.
+D9'. Receipt thumbnail visible before saving.
+D10'. Draft autosave: leaving mid-entry offers to resume.
+Group E — Lists, search and filtering
+E1. Transactions grouped by day with daily totals.
+E2. Sticky filter bar with active-filter chips and one-tap clear.
+E3. Search covers notes, amounts, categories and counterparties.
+E4. Filters combine (type + category + account + period + tag).
+E5. Paged loading, smooth with 10,000+ transactions.
+E6. Swipe actions with an undo snackbar.
+E7. Long-press multi-select for bulk delete or recategorize.
+E8. Totals bar updates with active filters.
+E9. Every list item opens full details (R13).
+E10. Scroll position remembered when returning from details.
+Group F — Visual design and theming
+F1'. 50+ themes with a live preview grid.
+F2'. Abulkhair Group brand theme is the default.
+F3'. Dark and light variants for every theme.
+F4'. Charts use only theme colors with a colorblind-safe second series.
+F5'. Consistent 8dp spacing grid.
+F6'. Three-size number hierarchy (hero/card/list).
+F7'. Tabular figures everywhere money appears.
+F8'. One elevation level for cards.
+F9'. Consistent icon stroke; categories get theme-tinted icons.
+F10'. The active theme applies to the widget too.
+Group G — Arabic, RTL and localization
+G1. Full layout mirroring, including charts and directional icons.
+G2. Eastern/Western digit toggle applying everywhere, charts and widget included.
+G3. Correct Arabic plural forms for counts (قسط، قسطان، أقساط).
+G4. Currency «ج.م» positioned correctly in RTL strings.
+G5. Arabic text never clipped at 1.3x font scale.
+G6. Mixed Arabic-English strings order correctly (bidi-safe).
+G7. Hijri date display option beside Gregorian.
+G8. All assistant output in the active language only.
+G9. Egyptian-friendly labels everywhere (قبض، مصروف، قسط، جمعية).
+G10. Date and number formats follow locale settings, never hardcoded.
+Group H — Feedback, motion and micro-interactions
+H1. Every save shows a subtle confirmation under 300ms.
+H2. Deletes always confirm with an impact summary and offer undo.
+H3. Errors speak plainly and say what to do next.
+H4. Lists show skeletons while loading, not spinners.
+H5. Haptic tick on save/delete where supported.
+H6. Transitions under 300ms, spring-based, reduced-motion honored.
+H7. No sync spinners or offline error banners — everything is local by design.
+H8. Budget bars color progressively as spending approaches the limit.
+H9. Repeated quick entries show a running count of what was recorded.
+H10. Assistant actions end with a mini receipt of what was created.
+Group I — Accessibility
+I1. All touch targets at least 48dp.
+I2. Content labels for screen readers on charts and icons.
+I3. Contrast AA in every theme, verified by test.
+I4. Reduced-motion setting honored everywhere.
+I5. Key numbers survive 200% font scaling without truncation.
+I6. Logical focus order for keyboard and DPAD.
+I7. Color is never the only status signal (icon + text too).
+I8. Every chart has a data-table alternative view.
+I9. PIN pad with large digits and feedback.
+I10. Every icon-only button shows a tooltip on long-press.
+Group J — Reports, charts and insights UX
+J1. Every chart taps through to its underlying transactions.
+J2. One consistent period switcher (day/week/month/year/custom) across reports.
+J3. Charts animate once on entry, static afterwards.
+J4. Donut centers show the total.
+J5. Bars labeled directly, no legend hunting.
+J6. Net-worth curve shows dated checkpoints on tap.
+J7. One-tap share of any report as text summary or CSV.
+J8. Reports remember the last-used filters.
+J9. Empty periods show a friendly state with a shortcut to the nearest data.
+J10. Every insight links directly to the action it suggests.
+
+12c. ENGINEERING AND EXPERIENCE CATALOGUES — 500 FEATURES (5 groups x 100; all required; verified by the Step 12 CATALOGUE-700 sweep together with Sections 12b and 12d. Each item is one verifiable line. These extend Section 12b — nothing here repeats it.)
+
+GROUP P — APP SPEED AND PERFORMANCE (100)
+P-A. Startup
+P1. Cold start to interactive dashboard under 2 seconds on a mid-range phone.
+P2. Cold start under 3.5 seconds on a 2 GB low-end phone.
+P3. No splash delay: first frame is real UI, not a logo timer.
+P4. Non-critical init (assistant, charts, themes) deferred until after first frame.
+P5. Database opened lazily on first need, not in Application.onCreate.
+P6. Startup work measured with a macrobenchmark test committed to the repo.
+P7. No reflection-heavy frameworks on the startup path (manual AppContainer stays).
+P8. Seed libraries loaded from a prepacked asset in one transaction.
+P9. Startup regression fails CI if it grows more than 15%.
+P10. Startup behavior documented in DECISIONS.md with measured numbers.
+P-B. Rendering and frames
+P11. 60fps rendering budget on every scrolling screen.
+P12. Jank stats collected in debug builds (frame metrics overlay).
+P13. Composable state uses stable types and keys to skip recomposition.
+P14. derivedStateOf for computed list values.
+P15. LazyColumn items carry stable keys.
+P16. No nested vertical scrollables anywhere.
+P17. Receipt images downscaled before decode, never full-res into memory.
+P18. Vector drawables instead of bitmap icons everywhere.
+P19. Chart drawing caches paths between frames.
+P20. Animations never block input or navigation.
+P-C. Database
+P21. Every foreign key and filter column indexed, proven by an EXPLAIN QUERY PLAN test.
+P22. Transaction lists use Paging 3, never load-all.
+P23. No N+1 queries: details screens load with single joined queries.
+P24. Multi-row writes batched in one transaction.
+P25. SQLite WAL mode enabled.
+P26. Dashboard aggregates maintained incrementally on write, not recomputed on read.
+P27. ANALYZE run after large imports and restores.
+P28. Debug build asserts a per-screen query-count ceiling.
+P29. Migration performance tested against a 3-year, 10k-transaction fixture.
+P30. No SELECT * on the Transaction table in list queries.
+P-D. Memory
+P31. LeakCanary in debug builds; zero leaks at release.
+P32. No static references to Activities or Contexts.
+P33. Bitmap cache bounded; receipts evicted under pressure.
+P34. Flow collection tied to lifecycle, cancelled on stop.
+P35. Workers cancel cleanly when constraints vanish.
+P36. Caches trimmed on onTrimMemory.
+P37. Typical session memory stays under 150 MB.
+P38. largeHeap is NOT requested in the manifest.
+P39. Profile data loaded on demand, released on switch.
+P40. Memory budget asserted in a stress test.
+P-E. Background work
+P41. Recurring engine runs as one daily worker, not per-rule alarms.
+P42. Workers declare real constraints (battery, idle) instead of busy loops.
+P43. Reminder scheduling batched per day.
+P44. Widget updates throttled to one per data change burst.
+P45. Auto-backup runs in a user-chosen quiet window.
+P46. Exponential backoff on any retryable work.
+P47. No wake locks held beyond job completion.
+P48. No foreground service for ordinary features.
+P49. Background work survives reboot (workers re-register).
+P50. Doze-mode reminder reliability verified on an emulator.
+P-F. APK size and resources
+P51. Debug APK under 25 MB; release target under 15 MB.
+P52. R8 minification enabled for release.
+P53. Resource shrinking enabled for release.
+P54. Bundled fonts subsetted to used glyphs.
+P55. Zero unused dependencies (lint check).
+P56. No PNG densities where a vector works.
+P57. lint unused-resources clean.
+P58. APK size measured and recorded per release.
+P59. Cloud assistant flavor ships its network stack only in its own build.
+P60. Size budget enforced in CI.
+P-G. Perceived speed
+P61. Navigation instant: tab switches restore cached screens.
+P62. Saves are optimistic: UI confirms immediately, persistence follows.
+P63. Dashboard precomputed on write; opening it is a read.
+P64. Search input debounced at 150ms.
+P65. Next list page prefetched before the user reaches the end.
+P66. Theme switch applies in under 100ms.
+P67. Quick Entry parses in under 100ms offline.
+P68. Assistant answers begin rendering progressively.
+P69. Reports reuse computed aggregates across filter changes where valid.
+P70. No full-screen loading gates after first launch.
+P-H. Scale guards
+P71. Ledger scrolls smoothly with 10,000 transactions.
+P72. Stress fixture: 100,000 transactions across profiles stays usable.
+P73. Dashboard computes in under 300ms with 3 years of data.
+P74. Search returns in under 200ms at stress scale.
+P75. Any report generates in under 1 second at stress scale.
+P76. Full backup of maximum demo data completes under 10 seconds.
+P77. Full restore completes under 15 seconds.
+P78. Gameya and recurring generation correct at 100 concurrent rules.
+P79. No ANR in any stress test.
+P80. Stress fixture generator lives in the repo and runs in one command.
+P-I. Math and hot paths
+P81. Integer minor-unit arithmetic only in hot paths.
+P82. BigDecimal rate objects parsed once and cached.
+P83. Currency formatters cached per locale.
+P84. Month/period bounds precomputed, not re-derived per row.
+P85. Chart series decimated to at most 200 points.
+P86. No string concatenation inside list-row composition.
+P87. Aggregate caches invalidated precisely, never globally.
+P88. Locale and calendar objects cached.
+P89. Boxing avoided in loops (primitive collections where hot).
+P90. Date formatting through cached formatters.
+P-J. Performance governance
+P91. Performance budgets written into README.
+P92. Macrobenchmark tests for startup and ledger scroll.
+P93. Jank regression gate in CI.
+P94. Query-count assertions in UI tests.
+P95. APK size gate in CI.
+P96. Memory budget gate in stress tests.
+P97. Release-mode pass required before calling any step done.
+P98. Performance decisions recorded in DECISIONS.md.
+P99. Measured numbers (startup, jank, memory) published in README.
+P100. Every build step ends with a quick perf sanity check, not only Step 13.
+
+GROUP U — USER EXPERIENCE, EXTENDED (100)
+U-A. Everyday flows
+U1. Recording an expense takes at most 3 taps from the dashboard.
+U2. Undo available after every destructive action.
+U3. Smart defaults prefill from the user's history.
+U4. Time-of-day aware suggestions (morning log, evening review).
+U5. Month-start review card summarizes last month in 10 seconds.
+U6. First successful expense recorded within 60 seconds of install.
+U7. No dead ends: every screen offers a next action.
+U8. Any error recoverable without losing entered data.
+U9. Every core flow finishable one-handed.
+U10. Salary-day quick flow: one tap records the usual income.
+U-B. Guidance and learning
+U11. Contextual hints disappear permanently after the user succeeds once.
+U12. In-app glossary for every finance term used.
+U13. Every module has a "what is this?" explainer in one tap.
+U14. Empty states teach by example, not paragraphs.
+U15. The assistant can teach any feature when asked.
+U16. Advanced features revealed progressively, never all at once.
+U17. Tips trigger from real behavior, not timers.
+U18. Help is searchable.
+U19. A "what's new" screen after updates.
+U20. No feature requires reading documentation first.
+U-C. Trust and control
+U21. Every number on screen shows its computation source on tap.
+U22. A "your data" screen states exactly where data lives (on-device only).
+U23. Export-anytime is visible, not buried.
+U24. Zero dark patterns: no disguised buttons, no guilt copy.
+U25. Confirmation effort matches risk: small edits instant, deletes confirmed.
+U26. A visible log of everything the assistant created or changed.
+U27. Last successful backup time shown in Settings.
+U28. Estimates always labeled as estimates.
+U29. Delete-user explains exactly what is erased, with export offered first.
+U30. The app never asks for anything it does not use.
+U-D. Finance rituals
+U31. Daily 10-second check-in card.
+U32. Weekly digest notification with the three numbers that matter.
+U33. Debt-free date celebration when a debt closes.
+U34. Goal milestone celebrations at 25/50/75/100%.
+U35. Budget month reset day is configurable.
+U36. Month-close summary card.
+U37. Year-in-review report in December.
+U38. Gameya-day flow guides paying or receiving in two taps.
+U39. Installment-due mornings show today's payments only.
+U40. End-of-day unlogged-spending gentle prompt (optional, off by default).
+U-E. Multi-user experience
+U41. Distinct avatar colors per user, visible on every screen.
+U42. Switching users takes at most 2 taps.
+U43. Per-user greeting with their name.
+U44. Lock screen shows no financial data.
+U45. Simplified UI mode per profile (large type, core actions only).
+U46. Active user and profile always identifiable at a glance.
+U47. Switching never briefly flashes another user's numbers.
+U48. Each user's demo data independent.
+U49. Per-user assistant history kept separate.
+U50. Family-friendly wording, no jargon, in Arabic mode.
+U-F. Input forgiveness
+U51. Amount fields accept Western and Eastern Arabic digits.
+U52. Both comma and dot accepted as decimal separator.
+U53. Arabic-Indic numerals parsed everywhere.
+U54. Past dates freely editable.
+U55. Future dates allowed and labeled "scheduled".
+U56. Negative amounts prevented with an explanation, not just blocked.
+U57. Unusually large amounts get a gentle confirm.
+U58. Name fields preserve the user's exact spelling and casing.
+U59. Fields trim whitespace silently.
+U60. Pasting into any numeric field works.
+U-G. Notification experience
+U61. Quiet hours respected.
+U62. Multiple reminders group into one notification.
+U63. Action buttons on reminders: mark paid, snooze.
+U64. No marketing or engagement-bait notifications, ever.
+U65. Reminder lead time configurable per reminder type.
+U66. Digest option instead of bursts.
+U67. In-app notification history.
+U68. Per-module notification toggles.
+U69. Notification copy short and respectful.
+U70. Exact alarms requested only where timing truly matters.
+U-H. Assistant experience
+U71. Assistant remembers the current session's context.
+U72. Answers cite their inputs ("from 12 transactions in October").
+U73. Follow-up question chips after every answer.
+U74. Quick chips for the most common asks.
+U75. "Not what I meant" correction loop that reparses.
+U76. Assistant writes undoable from its action log.
+U77. Assistant always answers in the active UI language.
+U78. Missing data stated plainly, never guessed around.
+U79. Thumbs feedback on answers improves suggestions locally.
+U80. Long answers collapse with "show details".
+U-I. Emotional design
+U81. Overspend language neutral, never scolding.
+U82. Savings progress framed positively.
+U83. Debt screens supportive, not alarming.
+U84. No guilt-red for ordinary spending.
+U85. Milestones celebrated with subtle delight.
+U86. Alerts use calm theme colors, not panic red.
+U87. Empty states encouraging, not empty-looking.
+U88. Goal copy speaks to the user's own goal names.
+U89. Counterparty wording respectful (people, not "debtors").
+U90. Error copy human and specific.
+U-J. Flow continuity
+U91. App resumes exactly where it was left.
+U92. "Continue" cards for interrupted flows.
+U93. Recently edited items pinned briefly.
+U94. Reminders deep-link into the exact context.
+U95. Back stack never strands the user in a loop.
+U96. Full state restoration after process death.
+U97. Forms survive navigation away and back.
+U98. Each user keeps their own tab position.
+U99. Recent searches saved.
+U100. After saving, the app returns to where the flow started.
+
+GROUP V — USER INTERFACE, EXTENDED (100)
+V-A. Layout craft
+V1. 4dp micro-grid inside the 8dp macro grid.
+V2. Numerals optically aligned in mixed text.
+V3. One corner-radius scale: 8/16/24dp only.
+V4. One section-header pattern reused everywhere.
+V5. Content max-width with centering on tablets.
+V6. One primary colored action per screen.
+V7. Documented squint-test hierarchy for each major screen.
+V8. Whitespace budget: no wall of cards.
+V9. Dividers only between unlike groups.
+V10. Edge-to-edge drawing with correct system-bar insets.
+V-B. Color and meaning
+V11. Fixed semantic roles: income, expense, debt, asset, goal colors.
+V12. Alert colors come from theme tokens, never hardcoded red.
+V13. Positive/negative amounts always pair color with a sign or icon.
+V14. Chart palettes derived from the active theme.
+V15. All color tokens documented in one file.
+V16. No pure black anywhere.
+V17. Status colors always paired with text labels.
+V18. Selected state unmistakable.
+V19. Disabled state visibly distinct, not just dimmed text.
+V20. One link color across the app.
+V-C. Typography craft
+V21. A defined number-size ramp (hero 34 / card 20 / list 15).
+V22. Weight contrast, not size alone, carries hierarchy.
+V23. Arabic-friendly line height of at least 1.4.
+V24. No all-caps styling on Arabic text.
+V25. Tabular numerals in every list and table.
+V26. Currency symbols set slightly smaller than amounts.
+V27. Truncation always with ellipsis and full text on tap.
+V28. Headlines capped at two lines.
+V29. Monospace for IDs and code-like values.
+V30. Diacritic-safe Arabic line spacing.
+V-D. Iconography
+V31. One icon family for the whole app.
+V32. 24dp standard icon size.
+V33. Category icons tinted with their category color.
+V34. Icons chosen by meaning, not decoration.
+V35. No emoji used as UI icons.
+V36. Directional icons mirrored in RTL.
+V37. Custom icons for gameya, gold, and debt concepts.
+V38. One corner style across all icons.
+V39. Icons carry 48dp touch padding in toolbars.
+V40. Primary navigation always pairs icon with label.
+V-E. Cards and containers
+V41. One card component with header/body/footer slots.
+V42. Uniform card padding.
+V43. Swipeable cards show an affordance on first use.
+V44. Multi-select state visually distinct.
+V45. Grouped vs separated cards follow one rule set.
+V46. Expandable cards animate height smoothly.
+V47. Skeletons match the shape of the content they replace.
+V48. A defined empty-card style.
+V49. A defined error-card style with retry.
+V50. No nested cards.
+V-F. Forms and inputs
+V51. One text-field style across the app.
+V52. Labels never disappear while typing.
+V53. Validation runs on blur, not on every keystroke.
+V54. Errors sit directly under their field.
+V55. Helper text for every non-obvious field.
+V56. Segmented selectors for 5 or fewer options.
+V57. Bottom-sheet pickers for long lists.
+V58. A custom amount field: big, centered, calculator-ready.
+V59. A custom date field: quick today/yesterday plus full picker.
+V60. Link pickers as searchable chips (debt, goal, project, gameya).
+V-G. Charts and data viz
+V61. Axis labels few and legible.
+V62. Grid lines subtle, 10% emphasis max.
+V63. Direct data labels wherever space allows.
+V64. Rounded bar caps.
+V65. One donut thickness standard.
+V66. Line smoothing policy fixed and documented.
+V67. Chart points tappable with 44dp targets.
+V68. One animation spec for all charts.
+V69. A designed empty-chart illustration.
+V70. Chart titles follow one pattern (metric + period).
+V-H. Brand moments
+V71. Brand splash on cold start within the perf budget.
+V72. Onboarding illustrations built from the palette.
+V73. About screen carries the full brand lockup.
+V74. Empty-state artwork consistent in style.
+V75. Loading shimmer in theme colors.
+V76. Lock screen carries the brand mark.
+V77. Widget matches the app theme.
+V78. Exported reports carry a small brand footer line.
+V79. Backup files use a recognizable name pattern.
+V80. Icon and wordmark never stretched or recolored off-palette.
+V-I. States and overlays
+V81. One modal hierarchy rule set (dialog over sheet over screen).
+V82. Consistent scrim opacity.
+V83. Sheets have drag handles.
+V84. Snackbars sit above the FAB, never under it.
+V85. Badges used only for counts that need attention.
+V86. Progress indicator type matches context (bar for known, spinner for unknown).
+V87. Lock overlay designed, not a blank screen.
+V88. Permission requests always preceded by a rationale dialog.
+V89. No generic "something went wrong" without a next step.
+V90. Undo snackbars live long enough to act on.
+V-J. Density and comfort
+V91. Compact/comfortable density toggle in Settings.
+V92. List items at least 56dp in comfortable mode.
+V93. Readable line lengths (max ~70 characters).
+V94. Touch-first spacing even on tablets.
+V95. One-column default layout on phones.
+V96. Maximum 3 information levels per screen.
+V97. Consistent grouping rhythm (space between groups > space within).
+V98. Scroll ends with breathing room, not a hard edge.
+V99. Layouts adjust when the keyboard opens.
+V100. Content never hides behind system bars or the camera cutout.
+
+GROUP RP — RESPONSIVE AND ADAPTIVE DESIGN (100)
+RP-A. Phones
+RP1. Single-column base layout on all phones.
+RP2. Fully usable at 320dp width.
+RP3. Very tall and very short screens both handled.
+RP4. Gesture-navigation insets respected.
+RP5. Status and nav bar contrast correct in every theme.
+RP6. Camera cutouts never overlap content.
+RP7. Keyboard opens without covering the active field.
+RP8. Primary actions within thumb reach on 6.7" phones.
+RP9. Dashboard compacts gracefully on small heights.
+RP10. No horizontal scrolling anywhere.
+RP-B. Tablets and foldables
+RP11. Two-pane ledger+details at 840dp and up.
+RP12. Navigation rail replaces bottom bar on large screens.
+RP13. Foldable tabletop posture gets a sensible split layout.
+RP14. Resizing the window keeps state and scroll position.
+RP15. Multi-window mode fully supported.
+RP16. Tablet dashboard uses a 2-3 column grid.
+RP17. Dialogs sized to content, not full-screen, on tablets.
+RP18. Reports use real tables on wide screens.
+RP19. Content avoids the hinge area on foldables.
+RP20. Large screens get deliberate margins, not stretched lists.
+RP-C. Orientation
+RP21. Rotation loses no state.
+RP22. Charts adapt intelligently to landscape.
+RP23. Entry sheet becomes a centered dialog in landscape.
+RP24. Calendar gets a landscape variant.
+RP25. Dashboard reflows in landscape, not just stretches.
+RP26. Landscape tables for reports.
+RP27. Rotation covered in the QA checklist.
+RP28. Split-screen behavior verified.
+RP29. Widget layouts independent of device orientation.
+RP30. Any orientation lock is justified in DECISIONS.md.
+RP-D. Input diversity
+RP31. Touch is primary and complete.
+RP32. Keyboard shortcuts on large screens (search, add, save).
+RP33. Full DPAD navigation path.
+RP34. No feature requires hover or stylus.
+RP35. Chromebook mouse and trackpad behave correctly.
+RP36. Physical keyboard works in every field.
+RP37. Switch-access devices can complete core flows.
+RP38. Voice input available on every text field.
+RP39. IME action buttons follow the form flow.
+RP40. Third-party keyboards cause no layout breakage.
+RP-E. Display diversity
+RP41. Assets verified mdpi through xxxhdpi.
+RP42. Phones 4.6" and smaller remain usable.
+RP43. 200% font scale passes on every screen.
+RP44. Low-brightness contrast stays readable.
+RP45. A high-contrast theme for sunlight readability.
+RP46. One e-ink-friendly monochrome theme in the catalog.
+RP47. No feature depends on HDR or wide color.
+RP48. Animations frame-rate agnostic.
+RP49. Safe margins on rounded corners.
+RP50. Layouts specified in dp, never pixels.
+RP-F. Localization-responsive
+RP51. Layouts carry +30% text-expansion headroom for Arabic.
+RP52. Long translations wrap, never clip.
+RP53. Digit-style switch re-layouts cleanly.
+RP54. Currency fields adapt to 1-3 letter codes and «ج.م».
+RP55. Dual Hijri+Gregorian display has its own layout slot.
+RP56. Mixed-direction strings tested bidi-safe.
+RP57. All strings centralized in resources.
+RP58. No string concatenation building sentences.
+RP59. Plurals via Android quantity strings.
+RP60. Screenshot tests run in both languages.
+RP-G. Data-driven adaptation
+RP61. Dashboard sections collapse by priority on short screens.
+RP62. Charts decimate points by available width.
+RP63. Tables become cards on narrow screens.
+RP64. Grid column counts follow width classes.
+RP65. Reports reflow instead of truncating.
+RP66. Calendar cells show less as they shrink.
+RP67. Widget variants for every supported size.
+RP68. Assistant panel docks as a side pane on wide screens.
+RP69. Details screens switch between pane and page by width.
+RP70. Exported PDF/text reports paginate properly.
+RP-H. Performance across devices
+RP71. Verified behavior on 2 GB RAM devices.
+RP72. Android Go sanity check.
+RP73. Chart rendering falls back gracefully on old GPUs.
+RP74. No hardware-specific feature is mandatory.
+RP75. Low-end cold start under 3.5 seconds (P2 verified on such hardware).
+RP76. Memory ceiling holds on low-RAM devices.
+RP77. Storage footprint stays minimal on small devices.
+RP78. A documented graceful-degradation list.
+RP79. Low-battery mode degrades background work politely.
+RP80. No thermal runaway during stress tests.
+RP-I. System integration
+RP81. Theme can follow system dark/light or stay manual.
+RP82. Material You dynamic color stays off; brand themes win.
+RP83. All widget sizes supported.
+RP84. Notification channels grouped sensibly.
+RP85. Android share-sheet sends text straight into Quick Entry.
+RP86. SAF folder picking tested across manufacturers.
+RP87. Reminders survive Doze.
+RP88. App-standby behavior verified.
+RP89. Workers reschedule after reboot.
+RP90. Locale change applies without an app restart prompt.
+RP-J. Responsive testing matrix
+RP91. A device matrix is defined: 320/360/411dp phones, 600/840dp tablets.
+RP92. Screenshot tests for every width class.
+RP93. Rotation tests automated.
+RP94. Font-scale tests at 130% and 200%.
+RP95. RTL screenshot tests.
+RP96. Locale-switch tests.
+RP97. A low-end emulator profile committed to the repo.
+RP98. The matrix documented in README.
+RP99. A manual matrix pass before every release-shaped build.
+RP100. Regression screenshots stored for comparison.
+
+GROUP DB — DASHBOARD (100)
+DB-A. KPI design
+DB1. Net worth hero: one number, currency, and as-of date.
+DB2. Earned income vs living expense pair for the current month.
+DB3. Net cashflow delta with sign styling.
+DB4. Savings-rate percentage of the month.
+DB5. Aggregate budget health (on-track count).
+DB6. Total remaining debt with nearest due date.
+DB7. Aggregate goal progress percentage.
+DB8. Next gameya round (pay or receive, amount, date).
+DB9. Gold holdings value at latest manual prices.
+DB10. Multi-currency breakdown toggle on the hero.
+DB-B. Cards and layout
+DB11. Sections ordered by user priority.
+DB12. Every card has loading, empty, and error states.
+DB13. Section order persisted per profile.
+DB14. Per-profile layout memory survives restarts.
+DB15. A compact dashboard mode for small phones.
+DB16. Clear visual weight: one hero, everything else secondary.
+DB17. Dashboard scroll stays jank-free (P-group budgets apply).
+DB18. Pull-to-refresh recomputes everything visible.
+DB19. Card skeletons match final layout.
+DB20. Per-card error banners with retry, never a whole-screen failure.
+DB-C. Time controls
+DB21. One month switcher pattern at the top.
+DB22. Previous/next arrows plus horizontal swipe.
+DB23. One-tap jump back to "today".
+DB24. Compare-with-previous-period toggle.
+DB25. Year-to-date view.
+DB26. Custom range picker.
+DB27. Configurable month start day.
+DB28. Future-dues preview for next month.
+DB29. One-tap entry into historical trends.
+DB30. Chosen period persists per profile.
+DB-D. Insights and assistant
+DB31. Rotating insight cards, one at a time.
+DB32. Anomaly highlights (unusually large or unusual-category spending).
+DB33. Ask box pinned at the top of the assistant section.
+DB34. Suggested-question chips tailored to current data.
+DB35. Every insight links to its action screen.
+DB36. Dismissed insights stay dismissed.
+DB37. Insight category filters.
+DB38. "Why am I seeing this?" explainer on every insight.
+DB39. Weekly summary card.
+DB40. Assistant action receipt log accessible from the dashboard.
+DB-E. Quick actions
+DB41. FAB expands to the four common actions.
+DB42. Inline Quick Entry without leaving the dashboard.
+DB43. One-tap repeat of the last transaction.
+DB44. Scan-receipt shortcut.
+DB45. Pay-a-debt shortcut listing open debts.
+DB46. Record-gameya-round shortcut on round days.
+DB47. Transfer shortcut.
+DB48. Quick exchange-rate update shortcut.
+DB49. Backup-now shortcut in Settings card.
+DB50. Quick actions reorderable by the user.
+DB-F. Alerts and dues
+DB51. Next-7-days dues strip.
+DB52. Overdue section above everything when non-empty.
+DB53. Budget warning card when any budget crosses 80%.
+DB54. Debt-due alerts with pay action.
+DB55. Gameya round alerts on their days.
+DB56. Goal off-track alerts using the R10 math.
+DB57. Stale-rate nudge when manual rates are 30+ days old.
+DB58. Backup-age nudge after 14 days without backup.
+DB59. Persistent demo-data banner while demo is loaded.
+DB60. Every alert snoozable with a chosen duration.
+DB-G. Personalization
+DB61. Greeting with the user's name.
+DB62. Avatar-color accents across the dashboard.
+DB63. Any KPI pinnable to the top.
+DB64. Privacy "eye" toggle hiding all amounts.
+DB65. Clear banner of the active user and profile context.
+DB66. Independent dashboards per user.
+DB67. Favorites row for frequent actions.
+DB68. Custom quick-action set per profile.
+DB69. Dashboard honors the profile's theme override.
+DB70. First-run dashboard tour, once, skippable.
+DB-H. Number honesty
+DB71. Tapping any KPI opens its full computation breakdown.
+DB72. Borrowed money visually separated from earned income everywhere.
+DB73. Every estimate labeled as an estimate.
+DB74. Rounding rules stated where rounding happens.
+DB75. The currency basis of mixed totals always shown.
+DB76. Stale-data indicator when inputs are old.
+DB77. No fake precision: piasters shown only where useful.
+DB78. Consistent sign convention (income +, expense −) everywhere.
+DB79. Designed zero states for every KPI.
+DB80. Negative net worth presented honestly and calmly.
+DB-I. Dashboard charts
+DB81. Spending sparkline for the month.
+DB82. Mini income-vs-expense bars.
+DB83. Mini category donut.
+DB84. Mini net-worth curve.
+DB85. Every mini chart taps through to its full report.
+DB86. Designed empty states per chart.
+DB87. Chart loading states match skeleton style.
+DB88. Chart series use only theme palette colors.
+DB89. Every chart has an accessibility text summary.
+DB90. Chart density adapts to card width.
+DB-J. Widgets and glanceables
+DB91. Month-summary widget (earned, spent, net).
+DB92. Quick-add widget button.
+DB93. Net-worth widget.
+DB94. Budget-health widget.
+DB95. Widget follows the app theme.
+DB96. Widget refreshes on data change, throttled.
+DB97. Widget amounts respect the privacy "eye" setting.
+DB98. Widget tap targets land in the exact screen.
+DB99. Designed widget error state with retry.
+DB100. A setup card guiding first widget installation.
+
+
+12d. MORE UX/UI IMPROVEMENTS — 100 FEATURES (10 groups x 10; all required; verified by the CATALOGUE-700 sweep together with Sections 12b and 12c. Each item is one verifiable line and duplicates nothing in 12b or 12c.)
+Group AX — Accessibility depth
+AX1. Full TalkBack labels on every interactive element, including custom charts and the calendar grid.
+AX2. TalkBack announces totals and deltas, not raw lists of numbers.
+AX3. Font scale to 200% without clipped text or broken layouts, verified per screen.
+AX4. Text contrast >= 4.5:1 in every theme, verified automatically on the token level.
+AX5. No information carried by color alone: every color signal pairs with an icon or text.
+AX6. Reduce-motion setting replaces all animations with cross-fades.
+AX7. Every swipe action has a button equivalent in the row's overflow menu.
+AX8. Haptic-only feedback is always duplicated with visual feedback.
+AX9. Focus order is logical in both RTL and LTR, verified by automated traversal.
+AX10. Error messages are read aloud with the fix, not just the problem.
+
+Group LX — Localization and content craft
+LX1. Every user-facing string externalized; zero hardcoded strings (lint-checked).
+LX2. Labels and empty states read in natural Egyptian Arabic, not stiff MSA.
+LX3. Grouping separators correct in both Eastern and Western Arabic digits.
+LX4. Currency names pluralize correctly in Arabic by count (genus and dual forms).
+LX5. Dates localized; relative dates («أمس», «من ٣ أيام») used under 7 days.
+LX6. Long Arabic labels truncate with ellipsis and expand on tap.
+LX7. Mixed EN/AR strings order correctly (bidi) in every template, screenshot-tested.
+LX8. Directional icons (arrows, back, progress) mirror in RTL everywhere.
+LX9. All seeded category and subcategory names ship fully translated in both languages.
+LX10. The assistant's canned phrasings read naturally in Egyptian Arabic, reviewed line by line.
+
+Group DX — Data-entry accelerators
+DX1. The entry sheet remembers the last-used account and category per transaction type.
+DX2. A recent-5 categories row sits on the entry sheet.
+DX3. Long-press any amount to copy it; pasting parses both digit styles and both decimal separators.
+DX4. The top 3 saved templates are one tap on the entry sheet.
+DX5. Receipt-first entry: snap the photo now, fill details later from an inbox queue.
+DX6. Bulk entry mode: a rapid list of amount+note rows saved in one go.
+DX7. Smart defaults: a new transaction pre-fills account and category from time-of-day history.
+DX8. Entering an amount above a category budget suggests splitting it before saving.
+DX9. Entry drafts autosave and restore exactly, kept up to 7 days.
+DX10. The keyboard "next" key walks fields in entry order, verified per form.
+
+Group EX — Empty, error and resilience states
+EX1. Every empty state names its module and offers its single next action — never a generic "no data".
+EX2. A failed save keeps the filled form and retries without re-entry.
+EX3. Corrupt CSV import rows are skipped with a row-by-row report, never a silent full abort.
+EX4. A low-storage warning appears before receipt capture can fail.
+EX5. After a crash the app reopens to the last screen with the unsaved draft restored.
+EX6. Database errors surface a friendly repair-or-restore-from-backup sheet, never raw SQL.
+EX7. A denied reminder permission explains the consequence and gives exact re-enable steps.
+EX8. A failed auto-backup alerts with the reason and a retry — silent backup failure is impossible.
+EX9. Reminders and recurring rules survive timezone and DST changes (tested).
+EX10. Every destructive action states exactly what will be lost in one line before confirming.
+
+Group MX — Mode system behavior (M27)
+MX1. The mode picker appears in onboarding right after language, with a live preview per mode.
+MX2. Mode switches instantly from Settings and from the home overflow, no restart.
+MX3. Mode is stored per profile; two profiles on one device can run different modes.
+MX4. Features hidden in Easy/Quick keep running in the background (recurring, reminders, budgets, Tracker).
+MX5. A "where did X go?" hint in Easy/Quick names the mode where the hidden feature lives.
+MX6. Every screen renders in all four modes; screenshot-tested per mode.
+MX7. The assistant offers identical capabilities in all four modes.
+MX8. Modes never change data: same records and same totals in every mode (engine-level test).
+MX9. Easy Mode increases type size and touch targets automatically.
+MX10. In AI Mode the home is the assistant chat; the classic home stays one tap away.
+
+Group PX — Privacy and security UX
+PX1. App lock re-locks after a configurable timeout, default 1 minute.
+PX2. The app-switcher preview blanks sensitive screens (FLAG_SECURE privacy toggle).
+PX3. A privacy toggle can block screenshots on sensitive screens.
+PX4. Lock-screen notifications hide amounts and show generic text.
+PX5. The backup passphrase field shows a strength meter with honest warnings.
+PX6. A profile can be hidden from the user picker until its avatar area is long-pressed.
+PX7. Biometric unlock always offers the PIN fallback — never biometric-only.
+PX8. Demo data carries a visible watermark so screenshots never read as real data.
+PX9. CSV export warns the file is unencrypted and suggests deleting it after use.
+PX10. The About screen lists every permission and exactly why it exists.
+
+Group HX — Motion and haptics
+HX1. A shared-element transition connects a list item to its details screen.
+HX2. Changed amounts tween with a counting animation under 400ms, skippable.
+HX3. A save shows one success animation under 600ms — never on every list redraw.
+HX4. Swipe actions reveal progressively with a haptic tick at the action threshold.
+HX5. Chart series animate on first load and stay static on re-entry.
+HX6. Skeleton screens match the final layout exactly — no content jump.
+HX7. The overscroll effect is identical on every scrollable screen.
+HX8. Mode switching cross-fades; never a relaunch flicker.
+HX9. Every animation honors the reduce-motion setting (AX6), verified one by one.
+HX10. Haptics are subtle, consistent, and fully disableable in Settings.
+
+Group SX — Search and discovery
+SX1. One global search box covers every entity type, results grouped by module.
+SX2. Search matches Arabic and English names regardless of the active UI language.
+SX3. Arabic search ignores hamza and alef variants (أ/إ/ا) and diacritics.
+SX4. A recent-searches row, clearable, sits under the search box.
+SX5. Every result row shows its R14 semantic badge and its key amount or date.
+SX6. Zero results offer the closest matches instead of a dead end.
+SX7. The search index updates on every write, verified by test.
+SX8. A search result opens the record's details screen directly (R13), not its list.
+SX9. Search is fully offline and local.
+SX10. Search results respect user/profile isolation (F7), verified by test.
+
+Group IX — Insights and education
+IX1. A weekly insight card shows one notable change in one line, dismissible.
+IX2. Every insight card links to the underlying data (R13).
+IX3. First-use tooltips for power features show once and are re-viewable in Settings.
+IX4. A glossary sheet explains finance terms in simple Egyptian Arabic.
+IX5. A day-7 recap card shows what was set up and what is still untouched.
+IX6. At most one tip per session, never blocking a task.
+IX7. The assistant explains any insight on tap in the active language.
+IX8. Milestones (first budget kept, first goal completed) celebrate once, dismissibly.
+IX9. Insight cards carry the R14 semantic color of their subject.
+IX10. A "what's new" sheet appears once after each app update.
+
+Group OX — Multitasking and system polish
+OX1. Full state restoration after process death on every screen, tested.
+OX2. Split-screen keeps the entry sheet fully usable at minimum width.
+OX3. Launcher long-press shortcuts: quick expense, quick income, assistant.
+OX4. The recents task label shows the active profile name.
+OX5. Backup and restore show a determinate progress bar.
+OX6. Deep links work from cold start, asking for the app lock first.
+OX7. The time picker follows the system 12/24-hour preference.
+OX8. Text fields never hide behind the keyboard (correct IME insets) on any screen.
+OX9. The first frame after the splash never flashes blank or the wrong theme.
+OX10. Killing the app mid-backup never corrupts the backup file (atomic write, verified).
+
+13. DISCLAIMER TEXTS (show verbatim)
+EN: "WealthLab helps you record and understand your own money. It does not provide investment advice, recommendations to buy or sell anything, or religious rulings. Decisions are yours."
+AR: «مصنع الثروة بيساعدك تسجّل وتفهم فلوسك. مش بيقدّم نصايح استثمارية ولا توصيات شراء أو بيع ولا فتوى. القرار قرارك.»
+
+14. WORKING AGREEMENT
+- PROMPT SIZE: this brief is long by design. If your context window cannot hold it all, implement Sections 1-11 first (core app), then apply Sections 12, 12b, 12c and 12d as a second-pass prompt ("continue: apply the catalogues and their sweep") before declaring completion.
+- Complete the whole app. If a feature must be simplified, ship the simpler version and record it in DECISIONS.md — never silently drop a feature.
+- After each checkpoint, run the build and fix all errors before continuing. No TODO stubs in shipped paths.
+- Unlimited means no hard caps; if you believe a cap is technically necessary, stop and ask instead of adding one silently.
+- If the environment cannot run Gradle, still produce the complete source tree and the exact commands, and state clearly what remains unverified.
+
+15. ACCEPTANCE CRITERIA
+- Debug APK builds and installs; no INTERNET permission; full EN/AR with correct RTL.
+- Unlimited users → profiles → accounts works with zero data leakage (F7) and stays responsive at the F8 scale.
+- Flows F1–F6 pass as tests and work in the UI with correct balances and report separation.
+- Projects, goals and budgets read from linked income/expense transactions (R10); income and expenses can link to assets and liabilities (R11) and net worth matches the math. Budgets carry name/amount/type/tracker with a remaining bar (amount + %), and goals support Month/Year/Custom/Calculated periods with Number × Value deposit divisions (the car example verified).
+- The assistant is embedded on every module screen, reads across all modules, and performs writes in any of them through the AccountingEngine with a confirmation card — never silently; the optional cloud assistant is a separate flavor, off by default, with honest cost/privacy text.
+- Quick Entry (M21) turns a free-text Arabic or English sentence into a structured draft with category, subcategory and tags, always asks for confirmation before saving, and learns from corrections (F9).
+- All modules are interlinked per the Section 8b map; the link-matrix test passes in both directions (R12).
+- Ask Your Data (M22) answers the full question catalogue (Q1–Q12) from stored data only, with engine-exact numbers in EN and AR, drill-downs, and honest "math, not advice" labels (F10).
+- Tapping anything anywhere opens its full details screen, and everything in every module is editable through the engine with side-effect previews and safe deletes (R13, tap-and-edit test).
+- Universal Filter (M24): every record list filters by every field of its entity, multi-select and combinable, with results limited to the chosen element set, tap-to-add elements inside the filter UI (record rows still open details per R13), live filtered totals, active-filter chips, and saved named presets that survive restart and backup/restore (filter matrix test).
+- Calendar Reports (M25): the calendar shows daily income, expense and as-of net worth, and reports by Day, Week, Month, Period, Quarter, Year, YTD, All Time and Custom ranges with engine-exact totals, borrowed money separated, correct net-worth deltas, and M24 filters applying to every number (F12).
+- Tracker (M26): every create/edit/delete/restore/status change in every module writes an append-only audit event with before/after values and actor kind; every record shows its History; the global feed filters through M24 and survives backup/restore (F13).
+- Interface Modes (M27): Easy, Quick, Full and AI modes switch instantly per profile from onboarding, Settings and the home toggle; hidden features keep running in the background; every screen renders in all four modes; and data and totals are identical across modes (mode consistency test).
+- Settings (M20) is a full control center: every listed object type (users, profiles, accounts, categories, subcategories, assets, liabilities, projects, budgets, goals, tags, hashtags, labels, notes, currencies, themes, fonts, icons, backup options, interface options and mode) has full CRUD from Settings with engine-correct effects (settings CRUD sweep).
+- Biometric unlock works with a PIN fallback; the optional Google sign-in + Drive sync flavor keeps backups client-side encrypted (appDataFolder scope, passphrase never leaves the device, honest setup and privacy text), stays off by default, and the default APK still has no login and no INTERNET permission.
+- The Inline Calculator (M29) works in every numeric field of every module with parentheses and full expressions, decimal-safe engine math, both digit styles, live preview, inline errors, calculation history and named saved calculations re-appliable anywhere, with applied expressions visible on records and in the Tracker (F14).
+- Scheduled local exports (M30): automatic encrypted backups plus PDF/CSV/MD readable exports at 1h/3h/6h/8h/12h/daily/weekly/monthly with Day–All-Time report periods, SAF folder delivery, keep-last-N rotation, failure notifications, Tracker logging, honest Doze/battery text, the clear statement that PDF/CSV/MD are readable exports while the encrypted envelope stays the restore path, and full control of every schedule and file from Settings (enable/disable, edit, run now, browse, restore with passphrase, delete).
+- The gameya tracker (M23) manages money circles with linked transactions and reminders (F11).
+- All 700 UX/UI and engineering features in Sections 12b, 12c and 12d pass the CATALOGUE-700 sweep; the research-derived requirements D1–D12 are implemented, including the restore drill after migrations.
+- AUTONOMY: BUILD_STATE.md exists in the repo root and is current; a fresh session given this prompt plus BUILD_STATE.md resumes at the right step without rebuilding finished work; an update prompt is applied as a delta only - unchanged modules untouched, previously passing checkpoints still green, removals confirmed in scope and recorded.
+- Every module M1–M30 is present and usable with the demo profile.
+- A backup restores all users' data; app lock works; the Abulkhair Group theme is the default and all 50+ themes apply instantly and correctly; every object type keeps its fixed semantic text and badge colors across the whole app and across themes (R14).
+
+BEGIN NOW with Step 1 and run the whole build under the Section 12a autonomy protocol: split the work as you see fit, checkpoint after each step, record everything in BUILD_STATE.md, and continue automatically to the end without pausing for confirmation. Ask a question only if a choice would change the data model.

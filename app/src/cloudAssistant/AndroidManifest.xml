@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!--
+      OPTIONAL BYOK cloud assistant build only (./gradlew assembleCloudAssistant).
+      Enabling this flavor means the user pasted their own LLM API key: requests go to the
+      provider they chose, may cost money per that provider's pricing, and the data needed for
+      the asked question leaves the device. The default APK never contains this permission.
+    -->
+    <uses-permission android:name="android.permission.INTERNET" />
+</manifest>

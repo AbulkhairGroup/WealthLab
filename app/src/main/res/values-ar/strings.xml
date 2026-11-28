@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">مصنع الثروة</string>
+    <string name="widget_description">ملخص شهر مصنع الثروة مع إضافة سريعة</string>
+    <string name="widget_retry">اضغط للمحاولة</string>
+    <string name="channel_name">تنبيهات مصنع الثروة</string>
+    <string name="channel_desc">فواتير وأقساط وأهداف وجمعيات</string>
+    <string name="file_provider_label">إيصالات مصنع الثروة</string>
+    <string name="brand">مصنع الثروة — من مجموعة أبو الخير — إسلام أبو الخير</string>
+</resources>

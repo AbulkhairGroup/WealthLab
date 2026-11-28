@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Locked brand palette. Only these seven plus white may be used (see ThemeCatalogueTest). -->
+    <color name="ink">#021D24</color>
+    <color name="deep">#042933</color>
+    <color name="petrol">#063442</color>
+    <color name="steel">#093F52</color>
+    <color name="blue">#216A85</color>
+    <color name="sky">#65A7C2</color>
+    <color name="mist">#C7E5F2</color>
+</resources>
