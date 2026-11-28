@@ -30,7 +30,7 @@ import java.math.BigDecimal
  */
 @Composable
 fun OnboardingScreen(vm: AppViewModel, state: AppViewModel.UiState) {
-    val startStep = state.prefs.onboardingStep.coerceIn(0, 4)
+    val startStep = state.prefs.onboardingStep.coerceIn(0, 3)
     var step by remember { mutableStateOf(startStep) }
     var arabic by remember { mutableStateOf(if (state.prefs.languageMode == "system") java.util.Locale.getDefault().language == "ar" else state.prefs.languageMode == "ar") }
     var eastern by remember { mutableStateOf(state.prefs.digitStyle == "eastern") }
@@ -72,9 +72,10 @@ fun OnboardingScreen(vm: AppViewModel, state: AppViewModel.UiState) {
                         0 -> StepLanguage(arabic, eastern, { arabic = it }, { eastern = it })
                         1 -> StepSpace(userName, profileName, accountName, currency,
                             { userName = it }, { profileName = it }, { accountName = it }, { currency = it })
-                        2 -> StepDemo(withDemo) { withDemo = it }
-                        3 -> StepMode(mode) { mode = it }
-                        else -> StepDisclaimer(accepted) { accepted = it }
+                        2 -> StepMode(mode) { mode = it }
+                        // M1's fourth screen: disclaimer acceptance AND the Start Fresh / Explore Demo
+                        // choice, in that order — acceptance gates the finish button
+                        else -> StepFinish(accepted, withDemo, { accepted = it }, { withDemo = it })
                     }
                 }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -82,7 +83,7 @@ fun OnboardingScreen(vm: AppViewModel, state: AppViewModel.UiState) {
                         TextButton(onClick = { step-- }, modifier = Modifier.heightIn(min = 48.dp)) { Text(s("back")) }
                     }
                     Spacer(Modifier.weight(1f))
-                    if (step < 4) {
+                    if (step < 3) {
                         TextButton(onClick = { step++ }, modifier = Modifier.heightIn(min = 48.dp)) {
                             Text(s("skip"), color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
@@ -90,15 +91,15 @@ fun OnboardingScreen(vm: AppViewModel, state: AppViewModel.UiState) {
                     Spacer(Modifier.width(8.dp))
                     Button(
                         onClick = {
-                            if (step < 4) step++ else vm.completeOnboarding(
+                            if (step < 3) step++ else vm.completeOnboarding(
                                 userName, profileName, accountName, currency, arabic, eastern, withDemo, mode
                             )
                         },
-                        enabled = step < 4 || accepted,
+                        enabled = step < 3 || accepted,
                         modifier = Modifier.heightIn(min = 52.dp),
                         shape = RoundedCornerShape(16.dp)
                     ) {
-                        Text(if (step < 4) s("continue") else s("ob_finish"))
+                        Text(if (step < 3) s("continue") else s("ob_finish"))
                     }
                 }
             }
@@ -239,6 +240,19 @@ private fun StepDemo(withDemo: Boolean, onChange: (Boolean) -> Unit) {
             Text(s("start_fresh"), style = MaterialTheme.typography.titleSmall)
         }
     }
+}
+
+/** M1 screen 4 + M27's mode already chosen: disclaimer, then fresh-vs-demo. */
+@Composable
+private fun StepFinish(
+    accepted: Boolean,
+    withDemo: Boolean,
+    onAccepted: (Boolean) -> Unit,
+    onDemo: (Boolean) -> Unit
+) {
+    StepDisclaimer(accepted, onAccepted)
+    Spacer(Modifier.height(12.dp))
+    StepDemo(withDemo, onDemo)
 }
 
 @Composable

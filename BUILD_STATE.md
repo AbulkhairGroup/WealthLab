@@ -76,7 +76,7 @@ java -Dfile.encoding=UTF-8 -cp /tmp/wl/out-test:/tmp/wl/out-core:/tmp/wl/runner.
 
 ## Suite status
 
-`142 tests, 0 failures` (last run). Per class:
+`146 tests, 0 failures` (last run). Per class:
 
 | Class | Tests | Covers |
 |---|---|---|
@@ -91,6 +91,7 @@ java -Dfile.encoding=UTF-8 -cp /tmp/wl/out-test:/tmp/wl/out-core:/tmp/wl/runner.
 | `TrackerTest` | 7 | M26 append-only trail, ordering, filters, digest |
 | `ThemeCatalogueTest` | 6 | 59 themes apply; string catalogue completeness + bilingual |
 | `InterfaceModeTest` | 6 | M27 policies, hidden-but-running, module visibility |
+| `ModeConsistencyTest` | 4 | M27 mode-consistency: totals identical in all four modes, hidden modules still counted |
 | `EngineTrackerTest` | 4 | engine writes the trail on create/edit/delete, no-op edits stay silent |
 | `AssistantTrackerTest` | 4 | «إيه اللي اتغير الأسبوع ده؟» answers from the Tracker |
 | `DriveSyncTest` | 6 | M28 ciphertext-only, wrong passphrase, conflict preview, tracker events |
@@ -99,7 +100,7 @@ java -Dfile.encoding=UTF-8 -cp /tmp/wl/out-test:/tmp/wl/out-core:/tmp/wl/runner.
 
 | Module | Status | Evidence |
 |---|---|---|
-| M1 onboarding | done | `Onboarding.kt` (5 steps, resumable, live preview, demo, disclaimer) |
+| M1 onboarding | done | `Onboarding.kt` (4 screens: language/digits, space, mode, disclaimer+fresh-or-demo; resumable) |
 | M2 home/dashboard | done | `Home.kt` (reorderable sections, privacy eye, demo banner) |
 | M3 ledger | done | `Ledger.kt` + `TransactionEditor.kt` (types, tags, receipts, swipe, paging) |
 | M4 categories | done | `CategoriesScreen` (2 levels, icon + palette colour) |
@@ -148,7 +149,7 @@ java -Dfile.encoding=UTF-8 -cp /tmp/wl/out-test:/tmp/wl/out-core:/tmp/wl/runner.
 
 - pure-layer compile → OK
 - whole-app type check against `.uiverify/stubs` → OK (0 errors)
-- suite → **142 passed / 0 failed**
+- suite → **146 passed / 0 failed**
 
 ## Next action (one line)
 
