@@ -172,7 +172,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------------------------------------------------------------- onboarding (M1)
 
-    fun completeOnboarding(userName: String, profileName: String, accountName: String, currency: String, arabic: Boolean, eastern: Boolean, withDemo: Boolean) =
+    fun completeOnboarding(
+        userName: String, profileName: String, accountName: String, currency: String,
+        arabic: Boolean, eastern: Boolean, withDemo: Boolean,
+        /** M27: the mode chosen in onboarding (defaults to Full, never a surprise) */
+        mode: com.abulkhair.wealthlab.domain.modes.InterfaceMode =
+            com.abulkhair.wealthlab.domain.modes.InterfaceMode.FULL
+    ) =
         launch(Dispatchers.IO) {
             val userId = store.insertUser(User(name = userName.ifBlank { "Me" }, avatarColor = ThemeCatalogue.brandDark.primary, createdAt = System.currentTimeMillis()))
             val profileId = store.insertProfile(Profile(userId = userId, name = profileName.ifBlank { "Personal" }, color = ThemeCatalogue.brandDark.secondary, createdAt = System.currentTimeMillis()))
@@ -189,6 +195,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             container.prefs.setDigits(if (eastern) "eastern" else "western")
             container.prefs.setBaseCurrency(currency)
             container.prefs.setActiveSpace(userId, profileId)
+            container.prefs.setInterfaceMode(profileId, mode)
+            container.setActingUser(userId)
             container.prefs.setOnboarding(true, true)
             WidgetRefresh.request(getApplication())
         }
@@ -529,6 +537,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun deleteNote(id: Id) = launch(Dispatchers.IO) { store.deleteNote(id); reload() }
 
     fun savedCalculations(): List<SavedCalculation> = store.savedCalculations(_state.value.prefs.activeProfileId)
+
+    fun deleteSavedCalculation(id: Id) = launch(Dispatchers.IO) {
+        store.deleteSavedCalculation(id)
+    }
 
     fun saveCalculation(expression: String, resultMinor: Long, name: String? = null, linkedType: LinkedType? = null, linkedId: Id? = null) =
         launch(Dispatchers.IO) {

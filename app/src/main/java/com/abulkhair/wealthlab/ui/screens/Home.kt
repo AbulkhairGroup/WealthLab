@@ -35,6 +35,10 @@ fun HomeScreen(vm: AppViewModel, state: AppViewModel.UiState, nav: NavHostContro
     val spec = LocalThemeSpec.current
     var showQuickAdd by remember { mutableStateOf(false) }
     val recent = state.transactions.take(5)
+    // M27 AI mode: the assistant IS the home surface. The dashboard stays one tap below it, and the
+    // data behind both is identical (same records, same engine).
+    val policy = state.prefs.interfacePolicy()
+    val assistantFirst = policy.assistantFirstHome
 
     Scaffold(
         floatingActionButton = {
@@ -53,6 +57,7 @@ fun HomeScreen(vm: AppViewModel, state: AppViewModel.UiState, nav: NavHostContro
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item { TopBar(vm, state, nav) }
+            if (assistantFirst) item { AssistantPanel(vm, state, nav, "home") }
             item { QuickEntryBox(vm, state, nav) }
             if (state.prefs.demoLoaded) item { DemoBanner(vm, state) }
             if (snapshot != null) {
@@ -63,7 +68,7 @@ fun HomeScreen(vm: AppViewModel, state: AppViewModel.UiState, nav: NavHostContro
                 item { DuesStrip(snapshot, state, nav) }
                 if (snapshot.debtsDue.isNotEmpty()) item { DebtsCard(snapshot, state, nav) }
                 item { GoalsStrip(snapshot, state, nav) }
-                item { AssistantPanel(vm, state, nav, "home") }
+                if (!assistantFirst) item { AssistantPanel(vm, state, nav, "home") }
                 item { SectionHeader(s("nav_ledger"), s("view_all")) { nav.navigate("ledger") } }
                 if (recent.isEmpty()) {
                     item {
@@ -91,6 +96,7 @@ fun HomeScreen(vm: AppViewModel, state: AppViewModel.UiState, nav: NavHostContro
 @Composable
 fun TopBar(vm: AppViewModel, state: AppViewModel.UiState, nav: NavHostController) {
     var showSwitcher by remember { mutableStateOf(false) }
+    var showModeSheet by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(s("app_name"), style = MaterialTheme.typography.titleLarge, color = LocalThemeSpec.current.secondary.toComposeColor())
         Spacer(Modifier.weight(1f))
@@ -114,6 +120,26 @@ fun TopBar(vm: AppViewModel, state: AppViewModel.UiState, nav: NavHostController
             Icon(Icons.Filled.ExpandMore, contentDescription = s("switch_profile"), modifier = Modifier.size(18.dp))
         }
         PrivacyEye(state.prefs.hideAmounts) { vm.setHideAmounts(!state.prefs.hideAmounts) }
+        // M27 — the home overflow carries a one-tap mode toggle, so switching never needs a trip to Settings
+        IconButton(
+            onClick = { showModeSheet = true },
+            modifier = Modifier.size(48.dp)
+        ) { Icon(Icons.Filled.Tune, contentDescription = s("mode_title")) }
+    }
+    if (showModeSheet) {
+        ModalBottomSheet(onDismissRequest = { showModeSheet = false }, containerColor = MaterialTheme.colorScheme.surface) {
+            Column(Modifier.padding(16.dp)) {
+                Text(s("mode_title"), style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(4.dp))
+                LegalText(s("mode_note"))
+                Spacer(Modifier.height(12.dp))
+                com.abulkhair.wealthlab.ui.components.ModeSwitcher(
+                    current = state.prefs.interfaceModeFor(state.prefs.activeProfileId),
+                    onSelect = { vm.setInterfaceMode(it); showModeSheet = false }
+                )
+                Spacer(Modifier.height(24.dp))
+            }
+        }
     }
     if (showSwitcher) {
         ModalBottomSheet(onDismissRequest = { showSwitcher = false }, containerColor = MaterialTheme.colorScheme.surface) {

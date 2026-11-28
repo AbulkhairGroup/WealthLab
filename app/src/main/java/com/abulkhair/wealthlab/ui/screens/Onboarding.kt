@@ -30,7 +30,7 @@ import java.math.BigDecimal
  */
 @Composable
 fun OnboardingScreen(vm: AppViewModel, state: AppViewModel.UiState) {
-    val startStep = state.prefs.onboardingStep.coerceIn(0, 3)
+    val startStep = state.prefs.onboardingStep.coerceIn(0, 4)
     var step by remember { mutableStateOf(startStep) }
     var arabic by remember { mutableStateOf(if (state.prefs.languageMode == "system") java.util.Locale.getDefault().language == "ar" else state.prefs.languageMode == "ar") }
     var eastern by remember { mutableStateOf(state.prefs.digitStyle == "eastern") }
@@ -40,6 +40,8 @@ fun OnboardingScreen(vm: AppViewModel, state: AppViewModel.UiState) {
     var accountName by remember { mutableStateOf("") }
     var accepted by remember { mutableStateOf(state.prefs.disclaimerAccepted) }
     var withDemo by remember { mutableStateOf(false) }
+    // M27 — chosen during onboarding with a live preview; defaults to Full Mode
+    var mode by remember { mutableStateOf(com.abulkhair.wealthlab.domain.modes.InterfaceMode.FULL) }
     val spec = LocalThemeSpec.current
 
     // the live preview must follow the toggles immediately (A2)
@@ -71,6 +73,7 @@ fun OnboardingScreen(vm: AppViewModel, state: AppViewModel.UiState) {
                         1 -> StepSpace(userName, profileName, accountName, currency,
                             { userName = it }, { profileName = it }, { accountName = it }, { currency = it })
                         2 -> StepDemo(withDemo) { withDemo = it }
+                        3 -> StepMode(mode) { mode = it }
                         else -> StepDisclaimer(accepted) { accepted = it }
                     }
                 }
@@ -79,7 +82,7 @@ fun OnboardingScreen(vm: AppViewModel, state: AppViewModel.UiState) {
                         TextButton(onClick = { step-- }, modifier = Modifier.heightIn(min = 48.dp)) { Text(s("back")) }
                     }
                     Spacer(Modifier.weight(1f))
-                    if (step < 3) {
+                    if (step < 4) {
                         TextButton(onClick = { step++ }, modifier = Modifier.heightIn(min = 48.dp)) {
                             Text(s("skip"), color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
@@ -87,15 +90,15 @@ fun OnboardingScreen(vm: AppViewModel, state: AppViewModel.UiState) {
                     Spacer(Modifier.width(8.dp))
                     Button(
                         onClick = {
-                            if (step < 3) step++ else vm.completeOnboarding(
-                                userName, profileName, accountName, currency, arabic, eastern, withDemo
+                            if (step < 4) step++ else vm.completeOnboarding(
+                                userName, profileName, accountName, currency, arabic, eastern, withDemo, mode
                             )
                         },
-                        enabled = step < 3 || accepted,
+                        enabled = step < 4 || accepted,
                         modifier = Modifier.heightIn(min = 52.dp),
                         shape = RoundedCornerShape(16.dp)
                     ) {
-                        Text(if (step < 3) s("continue") else s("ob_finish"))
+                        Text(if (step < 4) s("continue") else s("ob_finish"))
                     }
                 }
             }
@@ -303,4 +306,42 @@ fun LockScreen(vm: AppViewModel, state: AppViewModel.UiState) {
         Spacer(Modifier.height(16.dp))
         LegalText(Strings.raw("saved_locally", state.arabic))
     }
+}
+
+/**
+ * M27 step: pick an interface mode with a live preview.
+ *
+ * The preview is honest about the contract: the same records, only the presentation changes, and
+ * anything the mode hides keeps running in the background.
+ */
+@Composable
+private fun StepMode(
+    selected: com.abulkhair.wealthlab.domain.modes.InterfaceMode,
+    onSelect: (com.abulkhair.wealthlab.domain.modes.InterfaceMode) -> Unit
+) {
+    Text(s("mode_title"), style = MaterialTheme.typography.headlineMedium)
+    Spacer(Modifier.height(6.dp))
+    Text(s("mode_note"), style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Spacer(Modifier.height(16.dp))
+    // live preview: the modules this mode puts on the home grid
+    val preview = com.abulkhair.wealthlab.domain.modes.InterfaceModes.homeModules(selected)
+    WlCard {
+        Text(s("mode_preview"), style = MaterialTheme.typography.titleSmall)
+        Spacer(Modifier.height(6.dp))
+        Text(
+            preview.take(8).joinToString(" · ") { it.key.replace('_', ' ') },
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        val hidden = com.abulkhair.wealthlab.domain.modes.InterfaceModes.hiddenButRunning(selected)
+        if (hidden.isNotEmpty()) {
+            Spacer(Modifier.height(6.dp))
+            Text(s("mode_hidden_running") + ": " + hidden.joinToString(" · "),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+    Spacer(Modifier.height(12.dp))
+    com.abulkhair.wealthlab.ui.components.ModeSwitcher(current = selected, onSelect = onSelect)
 }

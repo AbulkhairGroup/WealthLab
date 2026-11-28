@@ -50,6 +50,7 @@ fun MoreScreen(vm: AppViewModel, state: AppViewModel.UiState, nav: NavHostContro
             Triple("importexport", "import_export", "import_export_sub"),
             Triple("backup", "backup", "backup_sub"),
             Triple("exports", "exports", "exports_sub"),
+            Triple("calculator", "calculator", "calc_rounding_note"),
             Triple("filters", "filters", "filters_sub")
         ),
         "group_personal" to listOf(
@@ -117,6 +118,17 @@ fun SettingsScreen(vm: AppViewModel, state: AppViewModel.UiState, nav: NavHostCo
     ) {
         BackRow(s("nav_more")) { nav.popBackStack() }
         Text(s("settings"), style = MaterialTheme.typography.headlineSmall)
+
+        WlCard {
+            Text(s("mode_title"), style = MaterialTheme.typography.titleSmall)
+            Spacer(Modifier.height(4.dp))
+            LegalText(s("mode_note"))
+            Spacer(Modifier.height(8.dp))
+            com.abulkhair.wealthlab.ui.components.ModeSwitcher(
+                current = state.prefs.interfaceModeFor(state.prefs.activeProfileId),
+                onSelect = { vm.setInterfaceMode(it) }
+            )
+        }
 
         WlCard {
             Text(s("language"), style = MaterialTheme.typography.titleSmall)
