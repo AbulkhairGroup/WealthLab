@@ -50,6 +50,7 @@ fun MoreScreen(vm: AppViewModel, state: AppViewModel.UiState, nav: NavHostContro
             Triple("importexport", "import_export", "import_export_sub"),
             Triple("backup", "backup", "backup_sub"),
             Triple("exports", "exports", "exports_sub"),
+            Triple("drive", "drive_sync", "drive_not_in_build_sub"),
             Triple("calculator", "calculator", "calc_rounding_note"),
             Triple("filters", "filters", "filters_sub")
         ),

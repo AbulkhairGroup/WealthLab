@@ -556,6 +556,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             reload()
         }
 
+    /** M28 — only the drive flavor can connect; the FOSS build says so instead of failing silently. */
+    fun connectDrive() = launch {
+        val available = runCatching { com.abulkhair.wealthlab.BuildConfig.DRIVE_ENABLED }.getOrDefault(false)
+        toast(
+            when {
+                available -> if (_state.value.arabic) "المزامنة هتتظبط في إصدار درايف" else "Sync is configured in the drive build"
+                else -> if (_state.value.arabic) "إصدار درايف مش مبني في النسخة دي" else "This build has no Drive flavor"
+            }
+        )
+    }
+
     // ---------------------------------------------------------------- rates
 
     fun saveRate(rate: ExchangeRate) = launch(Dispatchers.IO) {
